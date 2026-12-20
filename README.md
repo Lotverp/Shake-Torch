@@ -46,7 +46,7 @@ cl<p align="center">
 - **Hardware-aware calibration** across 10 discrete sensitivity levels, clamped automatically to each device's sensor range.
 - **Live impulse meter** showing real-time acceleration against the selected trigger threshold while the app is open.
 - **Torch state synchronization** using `CameraManager.TorchCallback`, keeping state accurate when you also use Quick Settings or the camera app.
-- **Localized UI** in English and Italian.
+- **English-only UI** with clear, minimal labels.
 - **Precision dark interface** with spring physics feedback and a radial dial reflecting the active sensitivity level.
 
 ---

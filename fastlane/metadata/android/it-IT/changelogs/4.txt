@@ -1,5 +1,0 @@
-- Prima release conforme agli standard F-Droid (licenza MIT, pacchetto io.github.lotverp.shaketorch)
-- Nuovo design scuro con ghiera di sensibilità e indicatore impulso live
-- Rimosso il permesso CAMERA
-- Calibrazione a due picchi e maggiore affidabilità in background
-- Localizzazione completa in inglese e italiano

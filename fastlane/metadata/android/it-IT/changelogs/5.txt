@@ -1,3 +1,0 @@
-- Risolto il problema del rilevamento scossa a schermo spento (es. Pixel 9 Pro)
-- Preferenza per i sensori di movimento wake-up; fallback a partial wake lock se non disponibili
-- Uso dei timestamp monotonici del sensore (event.timestamp) per una spaziatura precisa dei picchi
