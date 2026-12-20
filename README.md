@@ -1,42 +1,154 @@
-# 🔦 Shake-Torch ⚡️
+<p align="center">
+  <img src="assets/banner.jpg" alt="Shake Torch Banner" width="760" />
+</p>
 
-Turn on your **Torch** (Flashlight) instantly, just by **shaking your device**! No need to unlock the screen or find the quick settings tile. It's magic! ✨
+<p align="center">
+  <strong>Turn your Android flashlight on or off with a quick shake—even with the screen off.</strong><br />
+  Lightweight · Open source · No ads · No camera permission required
+</p>
 
-## 🚀 Key Features
+---
 
-* **Shake & Light!** 💡 Activate the flashlight with a quick shake.
-* **Background Operation:** Works even when your screen is off or you're using other apps. 🏃‍♂️
-* **Simple & Fast:** Minimalistic design, maximum speed. 💨
-* **Open Source:** Check out the source code and build it yourself! 🧑‍💻
+## Screenshots
 
-## 🤔 Why the Weird Permissions?
+<p align="center">
+  <img src="assets/screenshot-off.png" alt="Shake Torch inactive state" width="260" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="assets/screenshot-active.png" alt="Shake Torch active state" width="260" />
+</p>
 
-You might notice that Shake-Torch asks for **Camera** and **Notification** permissions. This is **CRUCIAL** for the app's core functionality and is due to how Android manages system resources. **We do not take photos or spam you with ads!** 🙅
+<p align="center">
+  <sub>Left: Detector off (1 / 10 firm shake) &nbsp;·&nbsp; Right: Detector active with lit torch rays (9 / 10 light shake)</sub>
+</p>
 
-### 📸 CAMERA Permission (The Flashlight API)
+---
 
-* **Why is it needed?** On Android, the LED flash (the "torch") is technically controlled via the **Camera Hardware Interface**.
-* **The Reality:** To turn the flashlight ON and OFF, the application must interact with the Camera API.
-* **The Promise:** We only use this permission to control the flash/torch on your device. Nothing else! ✅
+## Quick Start (How to Use)
 
-### 🔔 NOTIFICATION Permission (Keeping the Service Alive)
+1. **Install the app** from the [Releases page](https://github.com/Lotverp/Shake-Torch/releases).
+2. **Tap the big round button** in the center to turn shake detection **ON**. The circle and ring light up in amber, and three small rays appear above the torch icon.
+3. **Shake your phone twice quickly** to turn the flashlight on. Shake it twice again to turn it off—even if your phone is locked.
+4. **Adjust the sensitivity slider** if it feels too easy or too hard to trigger:
+   - Slide **left (`1 / 10`)** if you want to shake very hard (great for avoiding accidental triggers in your pocket).
+   - Slide **right (`10 / 10`)** for a much lighter shake.
+   - Watch the **Live Impulse** bar move as you shake so you can find the level that feels best for you.
+5. **To stop it**, either tap the round button in the app again, or pull down your notification bar and tap **Stop**.
 
-* **Why is it needed?** To detect the shake gesture at any time—even when the screen is locked or you're browsing the web—the app must run a **Foreground Service** in the background. 📡
-* **The Android Rule:** The Android Operating System requires that every Foreground Service displays a **persistent, visible notification** to the user. This is a system mandate to inform you that an app is consuming background resources.
-* **The Requirement:** On modern Android versions (like Android 13+), to display this persistent notification, the app must explicitly request the `POST_NOTIFICATIONS` permission from you.
-* **The Benefit:** This notification ensures that the operating system **DOES NOT KILL** the shake-monitoring service, making the app reliable! 🛡️
+> **Tip:** On Android 13+, you can allow the notification permission so the quiet **Stop** button is always easy to reach. The app does not vibrate, ring, or show ads.
 
-***
+---
 
-## 🛠️ Usage & Installation
+## Features
 
-1.  **Download the latest `shake-torch.apk`** from the [Releases page](https://github.com/Lotverp/Shake-Torch/releases).
-2.  **Install** the APK on your Android device. 📱
-3.  When you open the app for the first time, you will be prompted to grant the necessary **Camera** and **Notification** permissions. **Accept them!** 🙏
-4.  Start shaking! You can now lock your screen and shake the device to activate the light. 🥳
+- **Background shake detection** via a silent foreground service (`specialUse`) with a persistent **Stop** action in the notification.
+- **No `CAMERA` permission required** — controls the LED flash directly through `CameraManager.setTorchMode()`.
+- **Two-peak shake confirmation** to prevent accidental activations in pockets or while walking.
+- **Hardware-aware calibration** across 10 discrete sensitivity levels, clamped automatically to each device's sensor range.
+- **Live impulse meter** showing real-time acceleration against the selected trigger threshold while the app is open.
+- **Torch state synchronization** using `CameraManager.TorchCallback`, keeping state accurate when you also use Quick Settings or the camera app.
+- **Localized UI** in English and Italian.
+- **Precision dark interface** with spring physics feedback and a radial dial reflecting the active sensitivity level.
 
-## 🤝 Contributing
+---
 
-We welcome contributions! If you have any ideas, bug reports, or feature suggestions, feel free to open an [Issue](/Lotverp/Shake-Torch/issues) or submit a [Pull Request](/Lotverp/Shake-Torch/pulls).
+## Technical Details
 
-Happy shaking! 👋
+Shake Torch prefers `Sensor.TYPE_LINEAR_ACCELERATION` (gravity removed) sampled at `SENSOR_DELAY_GAME` (~50 Hz), with an automatic fallback to `Sensor.TYPE_ACCELEROMETER` using a high-pass filter.
+
+A toggle triggers only after **2 distinct peaks** above the selected threshold, separated by at least **110 ms**, within a **550 ms** window, followed by a **900 ms** cooldown.
+
+### Sensitivity Scale
+
+| Level | Threshold (`m/s²`) | Typical Gesture |
+| :---: | :---: | :--- |
+| `1 / 10` | `52.0` | Very hard shake |
+| `2 / 10` | `45.0` | Hard shake |
+| `3 / 10` | `39.0` | Firm-hard shake |
+| `4 / 10` | `33.0` | Firm shake |
+| `5 / 10` *(default)* | `28.0` | Balanced |
+| `6 / 10` | `24.0` | Moderate |
+| `7 / 10` | `20.0` | Moderate-light |
+| `8 / 10` | `16.5` | Light |
+| `9 / 10` | `13.5` | Very light |
+| `10 / 10` | `10.5` | Lightest |
+
+If a device's sensor `maximumRange` is lower than a threshold, Shake Torch automatically clamps it to `90%` of the hardware maximum.
+
+---
+
+## Permissions
+
+Shake Torch requests only the minimum permissions required by Android:
+
+| Permission | Purpose |
+| :--- | :--- |
+| `FOREGROUND_SERVICE` | Runs the shake detector reliably in the background. |
+| `FOREGROUND_SERVICE_SPECIAL_USE` | Required foreground service type on Android 14+ (API 34). |
+| `POST_NOTIFICATIONS` | Shows the silent ongoing notification with a **Stop** button on Android 13+. |
+
+`CAMERA` is **not** requested or used.
+
+---
+
+## Requirements
+
+- **Minimum Android version:** Android 7.0 (API 24)
+- **Target Android version:** Android 14 (API 34)
+- **Hardware:** Device with an LED flash and accelerometer (or linear acceleration sensor)
+
+---
+
+## Building from Source
+
+```bash
+git clone https://github.com/Lotverp/Shake-Torch.git
+cd Shake-Torch/source-code
+
+# Build an installable debug APK
+./gradlew assembleDebug
+
+# Build a minified release APK (requires signing before install)
+./gradlew assembleRelease
+```
+
+### Build Toolchain
+
+- **JDK:** 17 or 21
+- **Gradle:** 8.13
+- **Android Gradle Plugin:** 8.13.1
+- **Compile / Target SDK:** 34
+- **Min SDK:** 24
+
+### Output Locations
+
+- Debug: `source-code/app/build/outputs/apk/debug/app-debug.apk`
+- Release: `source-code/app/build/outputs/apk/release/app-release-unsigned.apk`
+
+---
+
+## Project Structure
+
+```text
+source-code/app/src/main/java/com/example/shaketorch/
+├── MainActivity.java        # Single-screen UI, spring physics, live telemetry, settings
+├── ShakeService.java        # Foreground service, shake detection, camera torch control
+├── TorchDialView.java       # Radial graduation dial indicating sensitivity level
+└── ImpulseMeterView.java    # Real-time impulse bar with peak hold and threshold marker
+```
+
+---
+
+## Contributing
+
+Bug reports, calibration feedback, and pull requests are welcome:
+
+- Issues: [github.com/Lotverp/Shake-Torch/issues](https://github.com/Lotverp/Shake-Torch/issues)
+- Pull Requests: [github.com/Lotverp/Shake-Torch/pulls](https://github.com/Lotverp/Shake-Torch/pulls)
+
+---
+
+## Support
+
+If you find Shake Torch useful, you can support development here:
+
+- [buymeacoffee.com/lotverp](https://buymeacoffee.com/lotverp)

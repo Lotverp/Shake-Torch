@@ -1,0 +1,7 @@
+source-code/.gradle/
+source-code/build/
+source-code/app/build/
+source-code/local.properties
+*.iml
+.idea/
+.DS_Store

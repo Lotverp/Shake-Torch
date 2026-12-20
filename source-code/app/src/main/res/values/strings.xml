@@ -1,5 +1,37 @@
 <resources>
     <string name="app_name">Shake Torch</string>
+    <string name="brand_wordmark">SHAKE TORCH</string>
+    <string name="badge_active">ACTIVE</string>
+    <string name="badge_off">OFF</string>
+
+    <string name="status_active">Detector Active</string>
+    <string name="status_disabled">Detector Off</string>
+    <string name="status_subtitle_active">Shake your phone firmly to toggle the torch</string>
+    <string name="status_subtitle_disabled">Tap the button above to enable background shake detection</string>
+
+    <string name="sensitivity_title">SENSITIVITY</string>
+    <string name="sensitivity_value_format">%1$d / %2$d</string>
+    <string name="sensitivity_low">Firm</string>
+    <string name="sensitivity_medium">Balanced</string>
+    <string name="sensitivity_high">Light</string>
+    <string name="sensitivity_axis_firm">Firm shake</string>
+    <string name="sensitivity_axis_light">Light shake</string>
+    <string name="meter_label">LIVE IMPULSE</string>
+    <string name="meter_threshold_format">Trigger %1$.0f m/s²</string>
+
+    <string name="background_note">Runs silently in the background with a Stop button in the notification. No camera permission required.</string>
+
+    <string name="button_github">GitHub</string>
+    <string name="button_donate">Support</string>
+
+    <string name="cd_toggle_detector">Toggle shake detector</string>
+    <string name="cd_github_button">Open Shake-Torch repository on GitHub</string>
+    <string name="cd_donate_button">Open Buy Me a Coffee page</string>
+
+    <string name="notification_channel_name">Shake Service Channel</string>
     <string name="notification_title">Shake Detection Active</string>
     <string name="notification_text">Shake the phone to turn the torch on/off</string>
+    <string name="notification_action_stop">Stop</string>
+    <string name="toast_notifications_denied">Notification permission denied; the service will still run.</string>
+    <string name="toast_no_browser">No app available to open this link.</string>
 </resources>

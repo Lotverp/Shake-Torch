@@ -1,55 +1,71 @@
 package com.example.shaketorch;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.widget.Button;
-import android.widget.ImageButton;
-import android.widget.SeekBar;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
 
-import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.android.material.slider.Slider;
 
-import java.util.ArrayList;
-import java.util.List;
+/**
+ * Single-screen control panel for Shake Torch.
+ * Allows toggling background shake detection, calibrating sensitivity,
+ * and previewing live impulse magnitude against the active threshold.
+ */
+public class MainActivity extends AppCompatActivity implements ShakeService.StateListener {
 
-public class MainActivity extends AppCompatActivity {
+    private static final String GITHUB_URL = "https://github.com/Lotverp/Shake-Torch";
+    private static final String DONATE_URL = "https://buymeacoffee.com/lotverp";
 
-    private static final String PREFS_NAME = "ShakeTorchPrefs";
-    private static final String SENSITIVITY_KEY = "sensitivity";
-    private static final int DEFAULT_SENSITIVITY = 4;
+    private View statusPill;
+    private View statusDot;
+    private TextView statusBadgeText;
 
-    private SwitchMaterial serviceSwitch;
-    private TextView statusText;
-    private SeekBar sensitivitySeekBar;
+    private View powerButtonContainer;
+    private TorchDialView torchDialView;
+    private View powerButtonCore;
+    private ImageView powerIcon;
+    private TextView statusTitleText;
+    private TextView statusSubtitleText;
+
+    private TextView sensitivityDescriptorText;
+    private TextView sensitivityValueText;
+    private TextView thresholdLabelText;
+    private Slider sensitivitySlider;
+    private ImpulseMeterView impulseMeterView;
+
+    private SpringAnimation scaleXSpring;
+    private SpringAnimation scaleYSpring;
+
     private SharedPreferences sharedPreferences;
+    private boolean isServiceActive = false;
+    private boolean pendingStart = false;
+    private int currentSensitivity = ShakeService.DEFAULT_SENSITIVITY;
 
-    private final ActivityResultLauncher<String[]> requestPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), permissions -> {
-                boolean allGranted = true;
-                for (Boolean granted : permissions.values()) {
-                    if (!granted) {
-                        allGranted = false;
-                        break;
-                    }
+    private final ActivityResultLauncher<String> notificationPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (!granted) {
+                    Toast.makeText(this, R.string.toast_notifications_denied, Toast.LENGTH_SHORT).show();
                 }
-
-                if (allGranted) {
-                    startShakeService();
-                } else {
-                    Toast.makeText(this, "Permissions not granted.", Toast.LENGTH_SHORT).show();
-                    serviceSwitch.setChecked(false);
-                }
+                startShakeService();
             });
 
     @Override
@@ -57,102 +73,240 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        sharedPreferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        sharedPreferences = getSharedPreferences(ShakeService.PREFS_NAME, MODE_PRIVATE);
 
         setupViews();
+        setupSprings();
         setupListeners();
     }
 
-    private void setupViews() {
-        statusText = findViewById(R.id.statusTextView);
-        serviceSwitch = findViewById(R.id.serviceSwitch);
-        sensitivitySeekBar = findViewById(R.id.sensitivitySeekBar);
+    @Override
+    protected void onStart() {
+        super.onStart();
+        ShakeService.setStateListener(this);
+        syncServiceState();
+    }
 
-        int savedSensitivity = sharedPreferences.getInt(SENSITIVITY_KEY, DEFAULT_SENSITIVITY);
-        sensitivitySeekBar.setProgress(savedSensitivity);
+    @Override
+    protected void onStop() {
+        ShakeService.setStateListener(null);
+        // Cancel any pending press animation when tearing down the view hierarchy
+        if (scaleXSpring != null) {
+            scaleXSpring.cancel();
+        }
+        if (scaleYSpring != null) {
+            scaleYSpring.cancel();
+        }
+        super.onStop();
+    }
+
+    @Override
+    public void onServiceStateChanged(boolean isRunning) {
+        if (isRunning) {
+            pendingStart = false;
+        }
+        updateUI(isRunning);
+    }
+
+    @Override
+    public void onMotionSample(float magnitudeMs2) {
+        if (impulseMeterView != null && isServiceActive) {
+            impulseMeterView.pushSample(magnitudeMs2);
+        }
+    }
+
+    private void setupViews() {
+        statusPill = findViewById(R.id.statusPill);
+        statusDot = findViewById(R.id.statusDot);
+        statusBadgeText = findViewById(R.id.statusBadgeText);
+
+        powerButtonContainer = findViewById(R.id.powerButtonContainer);
+        torchDialView = findViewById(R.id.torchDialView);
+        powerButtonCore = findViewById(R.id.powerButtonCore);
+        powerIcon = findViewById(R.id.powerIcon);
+        statusTitleText = findViewById(R.id.statusTitleText);
+        statusSubtitleText = findViewById(R.id.statusSubtitleText);
+
+        sensitivityDescriptorText = findViewById(R.id.sensitivityDescriptorText);
+        sensitivityValueText = findViewById(R.id.sensitivityValueText);
+        thresholdLabelText = findViewById(R.id.thresholdLabelText);
+        sensitivitySlider = findViewById(R.id.sensitivitySlider);
+        impulseMeterView = findViewById(R.id.impulseMeterView);
+
+        int savedSensitivity = sharedPreferences.getInt(
+                ShakeService.SENSITIVITY_KEY,
+                ShakeService.DEFAULT_SENSITIVITY
+        );
+        currentSensitivity = Math.max(0, Math.min(ShakeService.MAX_SENSITIVITY, savedSensitivity));
+        sensitivitySlider.setValue(currentSensitivity + 1f);
+        updateSensitivityUI(currentSensitivity, false);
+    }
+
+    private void setupSprings() {
+        scaleXSpring = new SpringAnimation(powerButtonCore, DynamicAnimation.SCALE_X, 1f);
+        scaleYSpring = new SpringAnimation(powerButtonCore, DynamicAnimation.SCALE_Y, 1f);
+
+        SpringForce springForceX = new SpringForce(1f)
+                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
+                .setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY);
+        SpringForce springForceY = new SpringForce(1f)
+                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
+                .setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY);
+
+        scaleXSpring.setSpring(springForceX);
+        scaleYSpring.setSpring(springForceY);
     }
 
     private void setupListeners() {
-        serviceSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked) {
-                checkPermissionsAndStartService();
-            } else {
+        powerButtonContainer.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            triggerSpringPulse();
+
+            if (isServiceActive || pendingStart) {
                 stopShakeService();
+            } else {
+                requestNotificationPermissionAndStartService();
             }
         });
 
-        sensitivitySeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                sharedPreferences.edit().putInt(SENSITIVITY_KEY, progress).apply();
+        sensitivitySlider.addOnChangeListener((slider, value, fromUser) -> {
+            int sensitivity = Math.round(value) - 1;
+            if (sensitivity != currentSensitivity) {
+                currentSensitivity = sensitivity;
+                if (fromUser) {
+                    slider.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                }
+                updateSensitivityUI(sensitivity, true);
             }
+        });
+
+        sensitivitySlider.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
+            @Override
+            public void onStartTrackingTouch(@NonNull Slider slider) {}
 
             @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                if (serviceSwitch.isChecked()) {
+            public void onStopTrackingTouch(@NonNull Slider slider) {
+                int sensitivity = Math.round(slider.getValue()) - 1;
+                currentSensitivity = sensitivity;
+                sharedPreferences.edit()
+                        .putInt(ShakeService.SENSITIVITY_KEY, sensitivity)
+                        .apply();
+                if (ShakeService.isRunning()) {
                     startShakeService();
                 }
             }
         });
 
-        findViewById(R.id.githubButton).setOnClickListener(v -> 
-                openUrl("https://github.com/Lotverp"));
+        findViewById(R.id.githubButton).setOnClickListener(v -> openUrl(GITHUB_URL));
+        findViewById(R.id.donateButton).setOnClickListener(v -> openUrl(DONATE_URL));
+    }
 
-        findViewById(R.id.donateButton).setOnClickListener(v -> 
-                openUrl("https://github.com/Lotverp/Lotverp/blob/main/donate.md"));
+    private void triggerSpringPulse() {
+        scaleXSpring.cancel();
+        scaleYSpring.cancel();
+        powerButtonCore.setScaleX(0.90f);
+        powerButtonCore.setScaleY(0.90f);
+        scaleXSpring.animateToFinalPosition(1f);
+        scaleYSpring.animateToFinalPosition(1f);
+    }
+
+    private void syncServiceState() {
+        boolean running = ShakeService.isRunning();
+        if (running) {
+            pendingStart = false;
+            updateUI(true);
+        } else if (!pendingStart) {
+            updateUI(false);
+        }
+    }
+
+    private void updateSensitivityUI(int sensitivity, boolean animate) {
+        int displayValue = sensitivity + 1;
+        int displayMax = ShakeService.MAX_SENSITIVITY + 1;
+        sensitivityValueText.setText(getString(R.string.sensitivity_value_format, displayValue, displayMax));
+
+        int descriptorRes;
+        if (sensitivity <= 2) {
+            descriptorRes = R.string.sensitivity_low;
+        } else if (sensitivity <= 6) {
+            descriptorRes = R.string.sensitivity_medium;
+        } else {
+            descriptorRes = R.string.sensitivity_high;
+        }
+        sensitivityDescriptorText.setText(descriptorRes);
+
+        float threshold = ShakeService.getThresholdForSensitivity(sensitivity);
+        thresholdLabelText.setText(getString(R.string.meter_threshold_format, threshold));
+        impulseMeterView.setThreshold(threshold);
+        torchDialView.setSensitivityFraction(displayValue / (float) displayMax, animate);
     }
 
     private void openUrl(String url) {
         Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        startActivity(browserIntent);
+        try {
+            startActivity(browserIntent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.toast_no_browser, Toast.LENGTH_SHORT).show();
+        }
     }
 
-    private void checkPermissionsAndStartService() {
-        List<String> permissionsToRequest = new ArrayList<>();
-        permissionsToRequest.add(Manifest.permission.CAMERA);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS);
-        }
-
-        List<String> permissionsNeeded = new ArrayList<>();
-        for (String permission : permissionsToRequest) {
-            if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
-                permissionsNeeded.add(permission);
-            }
-        }
-
-        if (permissionsNeeded.isEmpty()) {
-            startShakeService();
+    private void requestNotificationPermissionAndStartService() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
         } else {
-            requestPermissionLauncher.launch(permissionsNeeded.toArray(new String[0]));
+            startShakeService();
         }
     }
 
     private void startShakeService() {
+        pendingStart = true;
         Intent serviceIntent = new Intent(this, ShakeService.class);
-        int sensitivity = sensitivitySeekBar.getProgress();
-        serviceIntent.putExtra(SENSITIVITY_KEY, sensitivity);
+        serviceIntent.putExtra(ShakeService.SENSITIVITY_KEY, currentSensitivity);
         ContextCompat.startForegroundService(this, serviceIntent);
         updateUI(true);
     }
 
     private void stopShakeService() {
+        pendingStart = false;
         Intent serviceIntent = new Intent(this, ShakeService.class);
         stopService(serviceIntent);
         updateUI(false);
     }
 
-    private void updateUI(boolean isServiceActive) {
-        if (isServiceActive) {
-            statusText.setText("Service Active");
-            serviceSwitch.setText("Deactivate Shake Detector");
+    private void updateUI(boolean active) {
+        isServiceActive = active;
+
+        torchDialView.setActive(active);
+        impulseMeterView.setActive(active);
+
+        if (active) {
+            statusPill.setBackgroundResource(R.drawable.bg_status_pill_active);
+            statusDot.setBackgroundResource(R.drawable.dot_active);
+            statusBadgeText.setText(R.string.badge_active);
+            statusBadgeText.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
+
+            powerButtonCore.setBackgroundResource(R.drawable.bg_power_core_active);
+            powerIcon.setImageResource(R.drawable.ic_power_torch_active);
+            powerIcon.setColorFilter(ContextCompat.getColor(this, R.color.bg_primary));
+
+            statusTitleText.setText(R.string.status_active);
+            statusSubtitleText.setText(R.string.status_subtitle_active);
+            sensitivityValueText.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
         } else {
-            statusText.setText("Service Disabled");
-            serviceSwitch.setText("Activate Shake Detector");
+            statusPill.setBackgroundResource(R.drawable.bg_status_pill_inactive);
+            statusDot.setBackgroundResource(R.drawable.dot_inactive);
+            statusBadgeText.setText(R.string.badge_off);
+            statusBadgeText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+
+            powerButtonCore.setBackgroundResource(R.drawable.bg_power_core_inactive);
+            powerIcon.setImageResource(R.drawable.ic_power_torch);
+            powerIcon.setColorFilter(ContextCompat.getColor(this, R.color.text_secondary));
+
+            statusTitleText.setText(R.string.status_disabled);
+            statusSubtitleText.setText(R.string.status_subtitle_disabled);
+            sensitivityValueText.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         }
     }
 }

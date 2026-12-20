@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">Shake Torch</string>
+    <string name="brand_wordmark">SHAKE TORCH</string>
+    <string name="badge_active">ATTIVO</string>
+    <string name="badge_off">OFF</string>
+
+    <string name="status_active">Rilevamento attivo</string>
+    <string name="status_disabled">Rilevamento spento</string>
+    <string name="status_subtitle_active">Scuoti il telefono per accendere o spegnere la torcia</string>
+    <string name="status_subtitle_disabled">Tocca il pulsante qui sopra per attivare il rilevamento</string>
+
+    <string name="sensitivity_title">SENSIBILITÀ</string>
+    <string name="sensitivity_value_format">%1$d / %2$d</string>
+    <string name="sensitivity_low">Forte</string>
+    <string name="sensitivity_medium">Bilanciata</string>
+    <string name="sensitivity_high">Leggera</string>
+    <string name="sensitivity_axis_firm">Scossa forte</string>
+    <string name="sensitivity_axis_light">Scossa leggera</string>
+    <string name="meter_label">IMPULSO LIVE</string>
+    <string name="meter_threshold_format">Soglia %1$.0f m/s²</string>
+
+    <string name="background_note">Resta attivo in silenzio in background con il tasto Ferma nella notifica. Non richiede il permesso fotocamera.</string>
+
+    <string name="button_github">GitHub</string>
+    <string name="button_donate">Supporta</string>
+
+    <string name="cd_toggle_detector">Attiva o disattiva rilevamento scossa</string>
+    <string name="cd_github_button">Apri repository Shake-Torch su GitHub</string>
+    <string name="cd_donate_button">Apri pagina Buy Me a Coffee</string>
+
+    <string name="notification_channel_name">Canale servizio scossa</string>
+    <string name="notification_title">Rilevamento scossa attivo</string>
+    <string name="notification_text">Scuoti il telefono per accendere o spegnere la torcia</string>
+    <string name="notification_action_stop">Ferma</string>
+    <string name="toast_notifications_denied">Permesso notifiche negato; il servizio verrà avviato comunque.</string>
+    <string name="toast_no_browser">Nessuna app disponibile per aprire questo link.</string>
+</resources>
