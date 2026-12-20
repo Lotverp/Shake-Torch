@@ -24,6 +24,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import com.google.android.material.slider.Slider;
+import com.google.android.material.switchmaterial.SwitchMaterial;
 
 /**
  * Single-screen control panel for Shake Torch.
@@ -47,6 +48,7 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
     private TextView thresholdLabelText;
     private Slider sensitivitySlider;
     private ImpulseMeterView impulseMeterView;
+    private SwitchMaterial hapticSwitch;
 
     private SpringAnimation scaleXSpring;
     private SpringAnimation scaleYSpring;
@@ -55,6 +57,7 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
     private boolean isServiceActive = false;
     private boolean pendingStart = false;
     private int currentSensitivity = ShakeService.DEFAULT_SENSITIVITY;
+    private boolean hapticEnabled = ShakeService.DEFAULT_HAPTIC;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -103,6 +106,7 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
             pendingStart = false;
         }
         updateUI(isRunning);
+        updateSensitivityUI(currentSensitivity, false);
     }
 
     @Override
@@ -125,6 +129,7 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         thresholdLabelText = findViewById(R.id.thresholdLabelText);
         sensitivitySlider = findViewById(R.id.sensitivitySlider);
         impulseMeterView = findViewById(R.id.impulseMeterView);
+        hapticSwitch = findViewById(R.id.hapticSwitch);
 
         int savedSensitivity = sharedPreferences.getInt(
                 ShakeService.SENSITIVITY_KEY,
@@ -133,6 +138,12 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         currentSensitivity = Math.max(0, Math.min(ShakeService.MAX_SENSITIVITY, savedSensitivity));
         sensitivitySlider.setValue(currentSensitivity + 1f);
         updateSensitivityUI(currentSensitivity, false);
+
+        hapticEnabled = sharedPreferences.getBoolean(
+                ShakeService.HAPTIC_KEY,
+                ShakeService.DEFAULT_HAPTIC
+        );
+        hapticSwitch.setChecked(hapticEnabled);
     }
 
     private void setupSprings() {
@@ -187,6 +198,19 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
                 if (ShakeService.isRunning()) {
                     startShakeService();
                 }
+            }
+        });
+
+        hapticSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            hapticEnabled = isChecked;
+            sharedPreferences.edit()
+                    .putBoolean(ShakeService.HAPTIC_KEY, isChecked)
+                    .apply();
+            if (isChecked) {
+                buttonView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+            if (ShakeService.isRunning()) {
+                startShakeService();
             }
         });
 
@@ -257,6 +281,7 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         pendingStart = true;
         Intent serviceIntent = new Intent(this, ShakeService.class);
         serviceIntent.putExtra(ShakeService.SENSITIVITY_KEY, currentSensitivity);
+        serviceIntent.putExtra(ShakeService.HAPTIC_KEY, hapticEnabled);
         ContextCompat.startForegroundService(this, serviceIntent);
         updateUI(true);
     }

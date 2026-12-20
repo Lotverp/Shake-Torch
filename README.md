@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <sub>Left: Detector off (9 / 10) &nbsp;·&nbsp; Right: Detector active with lit torch rays (10 / 10)</sub>
+  <sub>Left: Detector off (5 / 10) &nbsp;·&nbsp; Right: Detector active with lit torch rays &amp; haptic feedback on (5 / 10)</sub>
 </p>
 
 ---
@@ -32,9 +32,10 @@
    - Slide **left (`1 / 10`)** if you want to shake very hard (great for avoiding accidental triggers in your pocket).
    - Slide **right (`10 / 10`)** for a much lighter shake.
    - Watch the **Live Impulse** bar move as you shake so you can find the level that feels best for you.
-5. **To stop it**, either tap the round button in the app again, or pull down your notification bar and tap **Stop**.
+5. **Toggle haptic feedback** (enabled by default) from the calibration card if you want distinct vibration pulses when the torch turns on or off—useful to catch accidental activations in your pocket.
+6. **To stop it**, either tap the round button in the app again, or pull down your notification bar and tap **Stop**.
 
-> **Tip:** On Android 13+, you can allow the notification permission so the quiet **Stop** button is always easy to reach. The app does not vibrate, ring, or show ads.
+> **Tip:** On Android 13+, you can allow the notification permission so the quiet **Stop** button is always easy to reach. The app does not ring or show ads.
 
 ---
 
@@ -43,8 +44,9 @@
 - **Background shake detection** via a silent foreground service (`specialUse`) with a persistent **Stop** action in the notification.
 - **No `CAMERA` permission required** — controls the LED flash directly through `CameraManager.setTorchMode()`.
 - **Two-peak shake confirmation** to prevent accidental activations in pockets or while walking.
-- **Hardware-aware calibration** across 10 discrete sensitivity levels, clamped automatically to each device's sensor range.
-- **Live impulse meter** showing real-time acceleration against the selected trigger threshold while the app is open.
+- **Optional haptic feedback** — single crisp pulse when turning the torch ON, double short pulse when turning it OFF, toggleable directly from the calibration card (persisted across restarts).
+- **Hardware-aware calibration** across 10 discrete sensitivity levels, proportionally rescaled automatically on narrower-range sensors (such as ±2g / ±4g accelerometers) so every notch remains distinct.
+- **Live impulse meter** showing real-time acceleration against the active trigger threshold (`0–50 m/s²` scale) while the app is open.
 - **Torch state synchronization** using `CameraManager.TorchCallback`, keeping state accurate when you also use Quick Settings or the camera app.
 - **English-only UI** with clear, minimal labels.
 - **Built-in update checker** that checks GitHub Releases on startup and notifies you in English when a new version is out.
@@ -54,7 +56,7 @@
 
 ## Technical Details
 
-Shake Torch prefers hardware **wake-up** `Sensor.TYPE_LINEAR_ACCELERATION` (gravity removed) sampled at `SENSOR_DELAY_GAME` (~50 Hz), with automatic fallback to `Sensor.TYPE_ACCELEROMETER` (high-pass filtered). On devices without a wake-up motion sensor, it acquires a `PARTIAL_WAKE_LOCK` while the detector is active (released immediately on Stop) so shakes keep working reliably with the screen off. Peak timing uses monotonic `event.timestamp` values so batched sensor events retain accurate spacing.
+Shake Torch prefers hardware **wake-up** `Sensor.TYPE_LINEAR_ACCELERATION` (gravity removed) sampled at `SENSOR_DELAY_GAME` (~50 Hz), with automatic fallback to `Sensor.TYPE_ACCELEROMETER` using a per-axis high-pass gravity filter (`α = 0.8`, initialized on the first sample to avoid startup spikes). On devices without a wake-up motion sensor, it acquires a `PARTIAL_WAKE_LOCK` while the detector is active (released immediately on Stop) so shakes keep working reliably with the screen off. Peak timing uses monotonic `event.timestamp` values so batched sensor events retain accurate spacing.
 
 A toggle triggers only after **2 distinct peaks** above the selected threshold, separated by at least **110 ms**, within a **550 ms** window, followed by a **900 ms** cooldown.
 
@@ -62,18 +64,25 @@ A toggle triggers only after **2 distinct peaks** above the selected threshold, 
 
 | Level | Threshold (`m/s²`) | Typical Gesture |
 | :---: | :---: | :--- |
-| `1 / 10` | `52.0` | Very hard shake |
-| `2 / 10` | `45.0` | Hard shake |
-| `3 / 10` | `39.0` | Firm-hard shake |
-| `4 / 10` | `33.0` | Firm shake |
-| `5 / 10` *(default)* | `28.0` | Balanced |
-| `6 / 10` | `24.0` | Moderate |
-| `7 / 10` | `20.0` | Moderate-light |
-| `8 / 10` | `16.5` | Light |
-| `9 / 10` | `13.5` | Very light |
-| `10 / 10` | `10.5` | Lightest |
+| `1 / 10` | `44.0` | Very hard shake |
+| `2 / 10` | `38.0` | Hard shake |
+| `3 / 10` | `33.0` | Firm-hard shake |
+| `4 / 10` | `28.0` | Firm shake |
+| `5 / 10` *(default)* | `24.0` | Balanced |
+| `6 / 10` | `20.0` | Moderate |
+| `7 / 10` | `16.5` | Moderate-light |
+| `8 / 10` | `13.5` | Light |
+| `9 / 10` | `10.5` | Very light |
+| `10 / 10` | `7.5` | Lightest |
 
-If a device's sensor `maximumRange` is lower than a threshold, Shake Torch automatically clamps it to `90%` of the hardware maximum.
+When a device's sensor `maximumRange * 0.90` is lower than `44.0 m/s²` (e.g. entry-level ±2g / ±4g accelerometers), Shake Torch proportionally rescales the curve inside `[min(7.5, maxUsable * 0.45), maxUsable]` instead of hard-clamping multiple levels to the same ceiling. The UI displays the effective threshold once the service starts.
+
+### Haptic Feedback
+
+When **Haptic feedback** is enabled (`haptic_feedback` preference, default `true`), `ShakeService` uses `VibratorManager` on Android 12+ (API 31+) or `Vibrator` on earlier versions, with `VibrationEffect` on Android 8.0+ (API 26+):
+
+- **Torch ON:** single pulse (`65 ms`, default amplitude)
+- **Torch OFF:** double short pulse (`40 ms` on, `60 ms` pause, `40 ms` on)
 
 ---
 
@@ -86,6 +95,7 @@ Shake Torch requests only the minimum permissions required by Android:
 | `FOREGROUND_SERVICE` | Runs the shake detector reliably in the background. |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | Required foreground service type on Android 14+ (API 34). |
 | `POST_NOTIFICATIONS` | Shows the silent ongoing notification with a **Stop** button on Android 13+. |
+| `VIBRATE` | Provides optional haptic feedback when the flashlight toggles on or off. |
 | `WAKE_LOCK` | Keeps shake detection responsive when the screen is off on devices without a wake-up motion sensor. |
 | `INTERNET` | Checks GitHub Releases for new app versions on startup (no tracking, no analytics). |
 
@@ -133,8 +143,8 @@ cd Shake-Torch/source-code
 
 ```text
 source-code/app/src/main/java/io/github/lotverp/shaketorch/
-├── MainActivity.java        # Single-screen UI, spring physics, live telemetry, settings
-├── ShakeService.java        # Foreground service, wake-up/fallback shake detection, torch control
+├── MainActivity.java        # Single-screen UI, spring physics, live telemetry, sensitivity & haptic settings
+├── ShakeService.java        # Foreground service, wake-up/fallback shake detection, haptic feedback, torch control
 ├── TorchDialView.java       # Radial graduation dial indicating sensitivity level
 ├── ImpulseMeterView.java    # Real-time impulse bar with peak hold and threshold marker
 └── UpdateChecker.java       # GitHub Releases update checker (dialog + one-time notification)

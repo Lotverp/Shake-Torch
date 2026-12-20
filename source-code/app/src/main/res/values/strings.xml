@@ -16,7 +16,8 @@
     <string name="meter_label">LIVE IMPULSE</string>
     <string name="meter_threshold_format">Trigger %1$.0f m/s²</string>
 
-    <string name="background_note">Runs silently in the background with a Stop button in the notification. No camera permission required.</string>
+    <string name="haptic_title">Haptic feedback</string>
+    <string name="haptic_subtitle">Vibrate when the torch toggles</string>
 
     <string name="button_github">GitHub</string>
     <string name="button_donate">Support</string>

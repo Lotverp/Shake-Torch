@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat;
  */
 public class ImpulseMeterView extends View {
 
-    private static final float MAX_SCALE_MS2 = 60f;
+    private static final float MAX_SCALE_MS2 = 50f;
     private static final float DECAY_FACTOR = 0.86f;
     private static final long PEAK_HOLD_MS = 900L;
 

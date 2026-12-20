@@ -20,6 +20,9 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -35,8 +38,10 @@ public class ShakeService extends Service implements SensorEventListener {
 
     public static final String PREFS_NAME = "ShakeTorchPrefs";
     public static final String SENSITIVITY_KEY = "sensitivity";
+    public static final String HAPTIC_KEY = "haptic_feedback";
     public static final int DEFAULT_SENSITIVITY = 4;
     public static final int MAX_SENSITIVITY = 9;
+    public static final boolean DEFAULT_HAPTIC = true;
     public static final String ACTION_STOP = "io.github.lotverp.shaketorch.ACTION_STOP";
 
     private static final int NOTIFICATION_ID = 1;
@@ -44,21 +49,22 @@ public class ShakeService extends Service implements SensorEventListener {
     private static final long MIN_TIME_BETWEEN_PEAKS_MS = 110L;
     private static final long SHAKE_WINDOW_MS = 550L;
     private static final int REQUIRED_SHAKE_PEAKS = 2;
+    private static final float GRAVITY_FILTER_ALPHA = 0.8f;
     private static final String NOTIFICATION_CHANNEL_ID = "SHAKE_CHANNEL";
 
     // Calibrated linear-acceleration thresholds (m/s², gravity removed).
-    // Index 0 = UI "1 / 10" (very hard shake), Index 9 = UI "10 / 10" (light shake).
+    // Index 0 = UI "1 / 10" (very hard shake), Index 9 = UI "10 / 10" (lightest shake).
     private static final float[] SHAKE_THRESHOLDS = {
-            52.0f, // 1 / 10 - very hard shake
-            45.0f, // 2 / 10 - hard shake
-            39.0f, // 3 / 10 - firm-hard shake
-            33.0f, // 4 / 10 - firm shake
-            28.0f, // 5 / 10 - balanced (default)
-            24.0f, // 6 / 10 - moderate
-            20.0f, // 7 / 10 - moderate-light
-            16.5f, // 8 / 10 - light
-            13.5f, // 9 / 10 - very light
-            10.5f  // 10 / 10 - lightest
+            44.0f, // 1 / 10 - very hard shake
+            38.0f, // 2 / 10 - hard shake
+            33.0f, // 3 / 10 - firm-hard shake
+            28.0f, // 4 / 10 - firm shake
+            24.0f, // 5 / 10 - balanced (default)
+            20.0f, // 6 / 10 - moderate
+            16.5f, // 7 / 10 - moderate-light
+            13.5f, // 8 / 10 - light
+            10.5f, // 9 / 10 - very light
+            7.5f   // 10 / 10 - lightest
     };
 
     public interface StateListener {
@@ -68,13 +74,35 @@ public class ShakeService extends Service implements SensorEventListener {
     }
 
     private static volatile boolean running = false;
+    private static volatile float cachedSensorMaxRange = 0f;
     private static volatile StateListener stateListener = null;
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long lastUiSampleTime = 0L;
 
     public static float getThresholdForSensitivity(int sensitivity) {
+        return getEffectiveThreshold(sensitivity, cachedSensorMaxRange);
+    }
+
+    /**
+     * Maps the 0..MAX_SENSITIVITY slider index to a linear-acceleration threshold (m/s²).
+     * On sensors with a narrower range (e.g. ±2g / ±4g on entry-level devices), the curve is
+     * proportionally rescaled so every slider notch remains distinct instead of clamping flat.
+     */
+    public static float getEffectiveThreshold(int sensitivity, float sensorMaxRange) {
         int clamped = Math.max(0, Math.min(MAX_SENSITIVITY, sensitivity));
-        return SHAKE_THRESHOLDS[clamped];
+        float raw = SHAKE_THRESHOLDS[clamped];
+        if (sensorMaxRange <= 0f) {
+            return raw;
+        }
+        float maxUsable = sensorMaxRange * 0.90f;
+        float topRaw = SHAKE_THRESHOLDS[0];
+        if (maxUsable >= topRaw) {
+            return raw;
+        }
+        float bottomRaw = SHAKE_THRESHOLDS[MAX_SENSITIVITY];
+        float ratio = (raw - bottomRaw) / (topRaw - bottomRaw);
+        float minUsable = Math.min(bottomRaw, maxUsable * 0.45f);
+        return minUsable + ratio * (maxUsable - minUsable);
     }
 
     public static void setStateListener(StateListener listener) {
@@ -103,13 +131,16 @@ public class ShakeService extends Service implements SensorEventListener {
     private String cameraId;
     private boolean isFlashOn = false;
 
-    private float acceleration = 0f;
-    private float lastAcceleration = SensorManager.GRAVITY_EARTH;
+    private Vibrator vibrator;
+    private boolean hapticEnabled = DEFAULT_HAPTIC;
+
+    private final float[] gravity = new float[3];
+    private boolean gravityInitialized = false;
     private long lastTriggerTime = 0L;
     private long lastPeakTime = 0L;
     private long firstPeakTime = 0L;
     private int shakePeakCount = 0;
-    private float shakeThreshold = 28.0f;
+    private float shakeThreshold = 24.0f;
 
     private final CameraManager.TorchCallback torchCallback = new CameraManager.TorchCallback() {
         @Override
@@ -137,6 +168,7 @@ public class ShakeService extends Service implements SensorEventListener {
         running = true;
         notifyStateChanged(true);
         setupCamera();
+        setupVibrator();
         setupSensor();
     }
 
@@ -155,23 +187,28 @@ public class ShakeService extends Service implements SensorEventListener {
                     .getInt(SENSITIVITY_KEY, DEFAULT_SENSITIVITY);
         }
 
+        if (intent != null && intent.hasExtra(HAPTIC_KEY)) {
+            hapticEnabled = intent.getBooleanExtra(HAPTIC_KEY, DEFAULT_HAPTIC);
+        } else {
+            hapticEnabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .getBoolean(HAPTIC_KEY, DEFAULT_HAPTIC);
+        }
+
         sensitivity = Math.max(0, Math.min(MAX_SENSITIVITY, sensitivity));
         float rawThreshold = SHAKE_THRESHOLDS[sensitivity];
-        if (motionSensor != null && motionSensor.getMaximumRange() > 0f) {
-            float maxUsable = motionSensor.getMaximumRange() * 0.90f;
-            shakeThreshold = Math.min(rawThreshold, maxUsable);
-        } else {
-            shakeThreshold = rawThreshold;
-        }
+        float sensorMaxRange = motionSensor != null ? motionSensor.getMaximumRange() : 0f;
+        cachedSensorMaxRange = sensorMaxRange;
+        shakeThreshold = getEffectiveThreshold(sensitivity, sensorMaxRange);
         shakePeakCount = 0;
         firstPeakTime = 0L;
         lastPeakTime = 0L;
         lastTriggerTime = 0L;
         Log.d(TAG, "Sensitivity=" + (sensitivity + 1) + "/10 threshold=" + shakeThreshold
-                + " (raw=" + rawThreshold + ", sensorMax="
-                + (motionSensor != null ? motionSensor.getMaximumRange() : -1f)
+                + " (raw=" + rawThreshold + ", sensorMax=" + sensorMaxRange
+                + ", linear=" + usingLinearAcceleration
                 + ", wakeUp=" + usingWakeUpSensor
-                + ", wakeLock=" + (wakeLock != null && wakeLock.isHeld()) + ")");
+                + ", wakeLock=" + (wakeLock != null && wakeLock.isHeld())
+                + ", haptic=" + hapticEnabled + ")");
 
         startForegroundNotification();
 
@@ -193,17 +230,27 @@ public class ShakeService extends Service implements SensorEventListener {
         float x = event.values[0];
         float y = event.values[1];
         float z = event.values[2];
-        float magnitude = (float) Math.sqrt(x * x + y * y + z * z);
 
         float filtered;
         if (usingLinearAcceleration) {
             // TYPE_LINEAR_ACCELERATION already removes gravity
-            filtered = magnitude;
+            filtered = (float) Math.sqrt(x * x + y * y + z * z);
         } else {
-            float delta = magnitude - lastAcceleration;
-            lastAcceleration = magnitude;
-            acceleration = acceleration * 0.9f + delta;
-            filtered = Math.abs(acceleration);
+            // Per-axis high-pass filter to isolate linear acceleration from gravity
+            if (!gravityInitialized) {
+                gravity[0] = x;
+                gravity[1] = y;
+                gravity[2] = z;
+                gravityInitialized = true;
+                return;
+            }
+            gravity[0] = GRAVITY_FILTER_ALPHA * gravity[0] + (1f - GRAVITY_FILTER_ALPHA) * x;
+            gravity[1] = GRAVITY_FILTER_ALPHA * gravity[1] + (1f - GRAVITY_FILTER_ALPHA) * y;
+            gravity[2] = GRAVITY_FILTER_ALPHA * gravity[2] + (1f - GRAVITY_FILTER_ALPHA) * z;
+            float linX = x - gravity[0];
+            float linY = y - gravity[1];
+            float linZ = z - gravity[2];
+            filtered = (float) Math.sqrt(linX * linX + linY * linY + linZ * linZ);
         }
 
         // Use monotonic sensor event timestamp so batched events retain accurate spacing
@@ -243,7 +290,6 @@ public class ShakeService extends Service implements SensorEventListener {
                 lastTriggerTime = currentTime;
                 shakePeakCount = 0;
                 firstPeakTime = 0L;
-                acceleration = 0f;
                 toggleFlashlight();
             }
         }
@@ -298,14 +344,28 @@ public class ShakeService extends Service implements SensorEventListener {
         }
 
         if (motionSensor != null) {
+            cachedSensorMaxRange = motionSensor.getMaximumRange();
             sensorManager.registerListener(this, motionSensor, SensorManager.SENSOR_DELAY_GAME);
             if (!usingWakeUpSensor) {
                 acquireWakeLock();
             }
         }
 
-        acceleration = 0f;
-        lastAcceleration = SensorManager.GRAVITY_EARTH;
+        gravityInitialized = false;
+        gravity[0] = 0f;
+        gravity[1] = 0f;
+        gravity[2] = 0f;
+    }
+
+    private void setupVibrator() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            if (manager != null) {
+                vibrator = manager.getDefaultVibrator();
+            }
+        } else {
+            vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        }
     }
 
     private void acquireWakeLock() {
@@ -414,8 +474,36 @@ public class ShakeService extends Service implements SensorEventListener {
             boolean targetState = !isFlashOn;
             cameraManager.setTorchMode(cameraId, targetState);
             isFlashOn = targetState;
+            triggerHapticFeedback(targetState);
         } catch (CameraAccessException | IllegalArgumentException e) {
             Log.e(TAG, "Failed to toggle flashlight", e);
+        }
+    }
+
+    private void triggerHapticFeedback(boolean turnedOn) {
+        if (!hapticEnabled || vibrator == null || !vibrator.hasVibrator()) {
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                VibrationEffect effect;
+                if (turnedOn) {
+                    effect = VibrationEffect.createOneShot(65L, VibrationEffect.DEFAULT_AMPLITUDE);
+                } else {
+                    long[] timings = {0L, 40L, 60L, 40L};
+                    effect = VibrationEffect.createWaveform(timings, -1);
+                }
+                vibrator.vibrate(effect);
+            } else {
+                if (turnedOn) {
+                    vibrator.vibrate(65L);
+                } else {
+                    long[] timings = {0L, 40L, 60L, 40L};
+                    vibrator.vibrate(timings, -1);
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Failed to trigger haptic feedback", e);
         }
     }
 

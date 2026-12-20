@@ -1,0 +1,3 @@
+- Added optional haptic feedback toggle (single pulse ON, double pulse OFF)
+- Improved sensitivity calibration across narrower-range accelerometers (±2g / ±4g) and per-axis high-pass fallback filter
+- Enlarged header logo and removed bottom informational note for a cleaner layout
