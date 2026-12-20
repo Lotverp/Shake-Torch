@@ -1,0 +1,2 @@
+- Added automatic GitHub Releases update checker
+- Shows an in-app update dialog and a one-time notification (in English) when a newer version is available

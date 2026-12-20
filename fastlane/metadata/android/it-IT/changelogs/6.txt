@@ -1,0 +1,2 @@
+- Aggiunto controllo automatico degli aggiornamenti da GitHub Releases
+- Mostra un popup in-app e una notifica (in inglese) quando è disponibile una nuova versione

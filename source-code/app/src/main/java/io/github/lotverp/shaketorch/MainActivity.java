@@ -74,6 +74,7 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         setupViews();
         setupSprings();
         setupListeners();
+        UpdateChecker.checkForUpdates(this);
     }
 
     @Override
