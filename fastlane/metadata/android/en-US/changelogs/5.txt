@@ -1,0 +1,3 @@
+- Fixed unreliable shake detection when the screen is off (e.g., Pixel 9 Pro)
+- Prefer hardware wake-up motion sensors; fall back to a partial wake lock when unavailable
+- Use monotonic sensor event timestamps (event.timestamp) for accurate peak spacing even with batched events

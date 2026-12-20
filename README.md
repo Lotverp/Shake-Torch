@@ -85,6 +85,7 @@ Shake Torch requests only the minimum permissions required by Android:
 | `FOREGROUND_SERVICE` | Runs the shake detector reliably in the background. |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | Required foreground service type on Android 14+ (API 34). |
 | `POST_NOTIFICATIONS` | Shows the silent ongoing notification with a **Stop** button on Android 13+. |
+| `WAKE_LOCK` | Keeps shake detection responsive when the screen is off on devices without a wake-up motion sensor. |
 
 `CAMERA` is **not** requested or used.
 

@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -95,6 +96,8 @@ public class ShakeService extends Service implements SensorEventListener {
     private SensorManager sensorManager;
     private Sensor motionSensor;
     private boolean usingLinearAcceleration = false;
+    private boolean usingWakeUpSensor = false;
+    private PowerManager.WakeLock wakeLock;
 
     private CameraManager cameraManager;
     private String cameraId;
@@ -163,9 +166,12 @@ public class ShakeService extends Service implements SensorEventListener {
         shakePeakCount = 0;
         firstPeakTime = 0L;
         lastPeakTime = 0L;
+        lastTriggerTime = 0L;
         Log.d(TAG, "Sensitivity=" + (sensitivity + 1) + "/10 threshold=" + shakeThreshold
                 + " (raw=" + rawThreshold + ", sensorMax="
-                + (motionSensor != null ? motionSensor.getMaximumRange() : -1f) + ")");
+                + (motionSensor != null ? motionSensor.getMaximumRange() : -1f)
+                + ", wakeUp=" + usingWakeUpSensor
+                + ", wakeLock=" + (wakeLock != null && wakeLock.isHeld()) + ")");
 
         startForegroundNotification();
 
@@ -200,7 +206,8 @@ public class ShakeService extends Service implements SensorEventListener {
             filtered = Math.abs(acceleration);
         }
 
-        long currentTime = System.currentTimeMillis();
+        // Use monotonic sensor event timestamp so batched events retain accurate spacing
+        long currentTime = event.timestamp / 1_000_000L;
         StateListener listener = stateListener;
         if (listener != null && (currentTime - lastUiSampleTime) >= 40L) {
             lastUiSampleTime = currentTime;
@@ -251,6 +258,7 @@ public class ShakeService extends Service implements SensorEventListener {
         if (sensorManager != null) {
             sensorManager.unregisterListener(this);
         }
+        releaseWakeLock();
         if (cameraManager != null) {
             cameraManager.unregisterTorchCallback(torchCallback);
         }
@@ -264,20 +272,63 @@ public class ShakeService extends Service implements SensorEventListener {
             return;
         }
 
-        motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+        // Prefer wake-up sensors so screen-off shake detection does not require a wake lock.
+        motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION, true);
         if (motionSensor != null) {
             usingLinearAcceleration = true;
+            usingWakeUpSensor = true;
         } else {
-            motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-            usingLinearAcceleration = false;
+            motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true);
+            if (motionSensor != null) {
+                usingLinearAcceleration = false;
+                usingWakeUpSensor = true;
+            }
+        }
+
+        // Fall back to non-wakeup sensors with a partial wake lock for reliable screen-off triggers.
+        if (motionSensor == null) {
+            usingWakeUpSensor = false;
+            motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+            if (motionSensor != null) {
+                usingLinearAcceleration = true;
+            } else {
+                motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+                usingLinearAcceleration = false;
+            }
         }
 
         if (motionSensor != null) {
             sensorManager.registerListener(this, motionSensor, SensorManager.SENSOR_DELAY_GAME);
+            if (!usingWakeUpSensor) {
+                acquireWakeLock();
+            }
         }
 
         acceleration = 0f;
         lastAcceleration = SensorManager.GRAVITY_EARTH;
+    }
+
+    private void acquireWakeLock() {
+        PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (powerManager == null) {
+            return;
+        }
+        if (wakeLock == null) {
+            wakeLock = powerManager.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "ShakeTorch:MotionWakeLock"
+            );
+            wakeLock.setReferenceCounted(false);
+        }
+        if (!wakeLock.isHeld()) {
+            wakeLock.acquire();
+        }
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            wakeLock.release();
+        }
     }
 
     private void setupCamera() {
