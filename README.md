@@ -1,4 +1,4 @@
-<p align="center">
+cl<p align="center">
   <img src="assets/banner.jpg" alt="Shake Torch Banner" width="760" />
 </p>
 
@@ -152,3 +152,10 @@ Bug reports, calibration feedback, and pull requests are welcome:
 If you find Shake Torch useful, you can support development here:
 
 - [buymeacoffee.com/lotverp](https://buymeacoffee.com/lotverp)
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
+

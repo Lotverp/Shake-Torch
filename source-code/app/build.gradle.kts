@@ -3,15 +3,15 @@ plugins {
 }
 
 android {
-    namespace = "com.example.shaketorch"
+    namespace = "io.github.lotverp.shaketorch"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.shaketorch"
+        applicationId = "io.github.lotverp.shaketorch"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.0"
+        versionCode = 4
+        versionName = "2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -25,6 +25,10 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8

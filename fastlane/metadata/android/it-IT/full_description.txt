@@ -1,0 +1,11 @@
+Shake Torch è un'utility Android leggera e open source che accende o spegne la torcia con una doppia scossa rapida, anche a schermo bloccato o mentre usi altre app.
+
+Caratteristiche:
+- Funziona in background con un servizio silenzioso e il tasto Ferma nella notifica
+- Non richiede il permesso CAMERA (controlla il flash direttamente tramite CameraManager.setTorchMode())
+- Conferma a due picchi per evitare attivazioni accidentali in tasca o camminando
+- 10 livelli di sensibilità discreti, adattati automaticamente al fondo scala del sensore
+- Indicatore impulso in tempo reale per calibrare la soglia di attivazione
+- Sincronizzato con i Quick Settings e la fotocamera tramite CameraManager.TorchCallback
+- Interfaccia scura minimale in inglese e italiano
+- Nessuna pubblicità, nessun tracciamento, nessun accesso alla rete

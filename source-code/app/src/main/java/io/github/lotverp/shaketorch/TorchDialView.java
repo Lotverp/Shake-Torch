@@ -1,4 +1,4 @@
-package com.example.shaketorch;
+package io.github.lotverp.shaketorch;
 
 import android.animation.ValueAnimator;
 import android.content.Context;

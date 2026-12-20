@@ -1,4 +1,4 @@
-package com.example.shaketorch;
+package io.github.lotverp.shaketorch;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -36,7 +36,7 @@ public class ShakeService extends Service implements SensorEventListener {
     public static final String SENSITIVITY_KEY = "sensitivity";
     public static final int DEFAULT_SENSITIVITY = 4;
     public static final int MAX_SENSITIVITY = 9;
-    public static final String ACTION_STOP = "com.example.shaketorch.ACTION_STOP";
+    public static final String ACTION_STOP = "io.github.lotverp.shaketorch.ACTION_STOP";
 
     private static final int NOTIFICATION_ID = 1;
     private static final long COOLDOWN_MS = 900L;

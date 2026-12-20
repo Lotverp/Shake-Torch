@@ -1,4 +1,4 @@
-package com.example.shaketorch;
+package io.github.lotverp.shaketorch;
 
 import android.Manifest;
 import android.content.ActivityNotFoundException;

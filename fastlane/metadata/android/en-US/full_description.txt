@@ -1,0 +1,11 @@
+Shake Torch is a lightweight, open-source Android utility that toggles your device flashlight with a quick double shake—even when the screen is locked or another app is open.
+
+Features:
+- Works in the background via a silent foreground service with a persistent Stop button in the notification
+- No CAMERA permission required (controls the LED flash directly via CameraManager.setTorchMode())
+- Two-peak shake confirmation to prevent accidental activations in pockets or while walking
+- 10 discrete sensitivity levels, automatically clamped to your device's sensor range
+- Live impulse meter to help dial in the exact trigger threshold
+- Synchronized with Quick Settings and camera apps via CameraManager.TorchCallback
+- Minimal dark interface with English and Italian localization
+- No ads, no tracking, no network access

@@ -1,0 +1,5 @@
+- Initial F-Droid compliant release (MIT license, package io.github.lotverp.shaketorch)
+- Complete dark UI redesign with radial sensitivity dial and live impulse meter
+- Removed CAMERA permission requirement
+- Improved two-peak shake calibration and background reliability
+- Added English and Italian localization
