@@ -35,10 +35,6 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
     private static final String GITHUB_URL = "https://github.com/Lotverp/Shake-Torch";
     private static final String DONATE_URL = "https://buymeacoffee.com/lotverp";
 
-    private View statusPill;
-    private View statusDot;
-    private TextView statusBadgeText;
-
     private View powerButtonContainer;
     private TorchDialView torchDialView;
     private View powerButtonCore;
@@ -116,10 +112,6 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
     }
 
     private void setupViews() {
-        statusPill = findViewById(R.id.statusPill);
-        statusDot = findViewById(R.id.statusDot);
-        statusBadgeText = findViewById(R.id.statusBadgeText);
-
         powerButtonContainer = findViewById(R.id.powerButtonContainer);
         torchDialView = findViewById(R.id.torchDialView);
         powerButtonCore = findViewById(R.id.powerButtonCore);
@@ -282,11 +274,6 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         impulseMeterView.setActive(active);
 
         if (active) {
-            statusPill.setBackgroundResource(R.drawable.bg_status_pill_active);
-            statusDot.setBackgroundResource(R.drawable.dot_active);
-            statusBadgeText.setText(R.string.badge_active);
-            statusBadgeText.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
-
             powerButtonCore.setBackgroundResource(R.drawable.bg_power_core_active);
             powerIcon.setImageResource(R.drawable.ic_power_torch_active);
             powerIcon.setColorFilter(ContextCompat.getColor(this, R.color.bg_primary));
@@ -295,11 +282,6 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
             statusSubtitleText.setText(R.string.status_subtitle_active);
             sensitivityValueText.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
         } else {
-            statusPill.setBackgroundResource(R.drawable.bg_status_pill_inactive);
-            statusDot.setBackgroundResource(R.drawable.dot_inactive);
-            statusBadgeText.setText(R.string.badge_off);
-            statusBadgeText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-
             powerButtonCore.setBackgroundResource(R.drawable.bg_power_core_inactive);
             powerIcon.setImageResource(R.drawable.ic_power_torch);
             powerIcon.setColorFilter(ContextCompat.getColor(this, R.color.text_secondary));

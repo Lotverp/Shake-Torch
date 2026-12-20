@@ -1,8 +1,5 @@
 <resources>
     <string name="app_name">Shake Torch</string>
-    <string name="brand_wordmark">SHAKE TORCH</string>
-    <string name="badge_active">ATTIVO</string>
-    <string name="badge_off">OFF</string>
 
     <string name="status_active">Rilevamento attivo</string>
     <string name="status_disabled">Rilevamento spento</string>

@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <sub>Left: Detector off (1 / 10 firm shake) &nbsp;·&nbsp; Right: Detector active with lit torch rays (9 / 10 light shake)</sub>
+  <sub>Left: Detector off (9 / 10) &nbsp;·&nbsp; Right: Detector active with lit torch rays (10 / 10)</sub>
 </p>
 
 ---

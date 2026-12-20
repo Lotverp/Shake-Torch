@@ -21,46 +21,18 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
             android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.16"
-                android:text="@string/brand_wordmark"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-
-            <LinearLayout
-                android:id="@+id/statusPill"
+            <ImageView
+                android:id="@+id/brandLogoImageView"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_status_pill_inactive"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="6dp">
-
-                <View
-                    android:id="@+id/statusDot"
-                    android:layout_width="6dp"
-                    android:layout_height="6dp"
-                    android:layout_marginEnd="7dp"
-                    android:background="@drawable/dot_inactive" />
-
-                <TextView
-                    android:id="@+id/statusBadgeText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.08"
-                    android:text="@string/badge_off"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
-            </LinearLayout>
+                android:layout_height="56dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/app_name"
+                android:scaleType="fitCenter"
+                android:src="@drawable/brand_logo_header" />
         </LinearLayout>
 
         <Space
@@ -72,8 +44,8 @@
         <!-- Precision Dial + Hero Tactile Power Button -->
         <FrameLayout
             android:id="@+id/powerButtonContainer"
-            android:layout_width="248dp"
-            android:layout_height="248dp"
+            android:layout_width="268dp"
+            android:layout_height="268dp"
             android:layout_gravity="center_horizontal"
             android:clickable="true"
             android:contentDescription="@string/cd_toggle_detector"
@@ -87,16 +59,16 @@
 
             <FrameLayout
                 android:id="@+id/powerButtonCore"
-                android:layout_width="148dp"
-                android:layout_height="148dp"
+                android:layout_width="162dp"
+                android:layout_height="162dp"
                 android:layout_gravity="center"
                 android:background="@drawable/bg_power_core_inactive"
                 android:duplicateParentState="true">
 
                 <ImageView
                     android:id="@+id/powerIcon"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_power_torch"
@@ -316,7 +288,7 @@
                 android:id="@+id/githubButton"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="60dp"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:contentDescription="@string/cd_github_button"
@@ -325,13 +297,13 @@
                 android:text="@string/button_github"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp"
+                android:textSize="15sp"
                 app:backgroundTint="@color/bg_surface"
-                app:cornerRadius="12dp"
+                app:cornerRadius="14dp"
                 app:icon="@drawable/ic_github"
                 app:iconGravity="textStart"
-                app:iconPadding="8dp"
-                app:iconSize="18dp"
+                app:iconPadding="10dp"
+                app:iconSize="22dp"
                 app:iconTint="@color/text_primary"
                 app:rippleColor="@color/ripple_light"
                 app:strokeColor="@color/border_subtle"
@@ -341,7 +313,7 @@
                 android:id="@+id/donateButton"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="60dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:contentDescription="@string/cd_donate_button"
@@ -350,13 +322,13 @@
                 android:text="@string/button_donate"
                 android:textAllCaps="false"
                 android:textColor="@color/accent_amber"
-                android:textSize="13sp"
+                android:textSize="15sp"
                 app:backgroundTint="@color/accent_amber_dim"
-                app:cornerRadius="12dp"
+                app:cornerRadius="14dp"
                 app:icon="@drawable/ic_coffee"
                 app:iconGravity="textStart"
-                app:iconPadding="8dp"
-                app:iconSize="18dp"
+                app:iconPadding="10dp"
+                app:iconSize="22dp"
                 app:iconTint="@color/accent_amber"
                 app:rippleColor="@color/ripple_light"
                 app:strokeColor="@color/border_active"
