@@ -21,4 +21,5 @@
     <color name="inactive_ring">#FF2A2E37</color>
     <color name="inactive_dot">#FF505662</color>
     <color name="ripple_light">#20FFFFFF</color>
+    <color name="ic_launcher_bg">#FF000000</color>
 </resources>
