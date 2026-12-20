@@ -8,4 +8,4 @@ Features:
 - Live impulse meter to help dial in the exact trigger threshold
 - Synchronized with Quick Settings and camera apps via CameraManager.TorchCallback
 - Minimal dark interface in English
-- No ads, no tracking, no network access
+- Optional GitHub Releases update checker (no ads, no tracking, no analytics)

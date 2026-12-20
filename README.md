@@ -1,4 +1,4 @@
-cl<p align="center">
+<p align="center">
   <img src="assets/banner.jpg" alt="Shake Torch Banner" width="760" />
 </p>
 
@@ -47,13 +47,14 @@ cl<p align="center">
 - **Live impulse meter** showing real-time acceleration against the selected trigger threshold while the app is open.
 - **Torch state synchronization** using `CameraManager.TorchCallback`, keeping state accurate when you also use Quick Settings or the camera app.
 - **English-only UI** with clear, minimal labels.
+- **Built-in update checker** that checks GitHub Releases on startup and notifies you in English when a new version is out.
 - **Precision dark interface** with spring physics feedback and a radial dial reflecting the active sensitivity level.
 
 ---
 
 ## Technical Details
 
-Shake Torch prefers `Sensor.TYPE_LINEAR_ACCELERATION` (gravity removed) sampled at `SENSOR_DELAY_GAME` (~50 Hz), with an automatic fallback to `Sensor.TYPE_ACCELEROMETER` using a high-pass filter.
+Shake Torch prefers hardware **wake-up** `Sensor.TYPE_LINEAR_ACCELERATION` (gravity removed) sampled at `SENSOR_DELAY_GAME` (~50 Hz), with automatic fallback to `Sensor.TYPE_ACCELEROMETER` (high-pass filtered). On devices without a wake-up motion sensor, it acquires a `PARTIAL_WAKE_LOCK` while the detector is active (released immediately on Stop) so shakes keep working reliably with the screen off. Peak timing uses monotonic `event.timestamp` values so batched sensor events retain accurate spacing.
 
 A toggle triggers only after **2 distinct peaks** above the selected threshold, separated by at least **110 ms**, within a **550 ms** window, followed by a **900 ms** cooldown.
 
@@ -131,11 +132,12 @@ cd Shake-Torch/source-code
 ## Project Structure
 
 ```text
-source-code/app/src/main/java/com/example/shaketorch/
+source-code/app/src/main/java/io/github/lotverp/shaketorch/
 ├── MainActivity.java        # Single-screen UI, spring physics, live telemetry, settings
-├── ShakeService.java        # Foreground service, shake detection, camera torch control
+├── ShakeService.java        # Foreground service, wake-up/fallback shake detection, torch control
 ├── TorchDialView.java       # Radial graduation dial indicating sensitivity level
-└── ImpulseMeterView.java    # Real-time impulse bar with peak hold and threshold marker
+├── ImpulseMeterView.java    # Real-time impulse bar with peak hold and threshold marker
+└── UpdateChecker.java       # GitHub Releases update checker (dialog + one-time notification)
 ```
 
 ---
