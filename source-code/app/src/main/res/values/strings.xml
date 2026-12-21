@@ -14,10 +14,20 @@
     <string name="sensitivity_axis_firm">Firm shake</string>
     <string name="sensitivity_axis_light">Light shake</string>
     <string name="meter_label">LIVE IMPULSE</string>
-    <string name="meter_threshold_format">Trigger %1$.0f m/s²</string>
+    <string name="meter_threshold_format">Trigger %1$.1f m/s²</string>
 
     <string name="haptic_title">Haptic feedback</string>
     <string name="haptic_subtitle">Vibrate when the torch toggles</string>
+
+    <string name="pocket_title">Pocket detection</string>
+    <string name="pocket_subtitle">Ignore shakes when the proximity sensor is covered</string>
+
+    <string name="boot_title">Start on boot</string>
+    <string name="boot_subtitle">Resume shake detection after reboot if it was on</string>
+
+    <string name="tile_label">Shake Torch</string>
+    <string name="tile_state_on">Active</string>
+    <string name="tile_state_off">Off</string>
 
     <string name="button_github">GitHub</string>
     <string name="button_donate">Support</string>
@@ -32,4 +42,5 @@
     <string name="notification_action_stop">Stop</string>
     <string name="toast_notifications_denied">Notification permission denied; the service will still run.</string>
     <string name="toast_no_browser">No app available to open this link.</string>
+    <string name="toast_service_start_failed">Could not start background shake detection.</string>
 </resources>

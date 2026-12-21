@@ -1,5 +1,6 @@
 package io.github.lotverp.shaketorch;
 
+import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -15,22 +17,24 @@ import android.hardware.SensorManager;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioAttributes;
 import android.os.Build;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
 import android.os.PowerManager;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
 /**
  * Foreground service that listens for two-peak shake gestures and toggles
  * the device flashlight via {@link CameraManager#setTorchMode(String, boolean)}.
+ * Reads configuration exclusively from {@link #PREFS_NAME} SharedPreferences.
  */
 public class ShakeService extends Service implements SensorEventListener {
 
@@ -39,9 +43,14 @@ public class ShakeService extends Service implements SensorEventListener {
     public static final String PREFS_NAME = "ShakeTorchPrefs";
     public static final String SENSITIVITY_KEY = "sensitivity";
     public static final String HAPTIC_KEY = "haptic_feedback";
+    public static final String POCKET_DETECTION_KEY = "pocket_detection";
+    public static final String START_ON_BOOT_KEY = "start_on_boot";
+    public static final String DETECTOR_ENABLED_KEY = "detector_enabled";
     public static final int DEFAULT_SENSITIVITY = 4;
     public static final int MAX_SENSITIVITY = 9;
     public static final boolean DEFAULT_HAPTIC = true;
+    public static final boolean DEFAULT_POCKET_DETECTION = true;
+    public static final boolean DEFAULT_START_ON_BOOT = false;
     public static final String ACTION_STOP = "io.github.lotverp.shaketorch.ACTION_STOP";
 
     private static final int NOTIFICATION_ID = 1;
@@ -49,7 +58,10 @@ public class ShakeService extends Service implements SensorEventListener {
     private static final long MIN_TIME_BETWEEN_PEAKS_MS = 110L;
     private static final long SHAKE_WINDOW_MS = 550L;
     private static final int REQUIRED_SHAKE_PEAKS = 2;
+    private static final float PEAK_RESET_RATIO = 0.5f;
     private static final float GRAVITY_FILTER_ALPHA = 0.8f;
+    private static final long HAPTIC_ON_MS = 65L;
+    private static final long[] HAPTIC_OFF_PATTERN = {0L, 40L, 60L, 40L};
     private static final String NOTIFICATION_CHANNEL_ID = "SHAKE_CHANNEL";
 
     // Calibrated linear-acceleration thresholds (m/s², gravity removed).
@@ -76,8 +88,82 @@ public class ShakeService extends Service implements SensorEventListener {
     private static volatile boolean running = false;
     private static volatile float cachedSensorMaxRange = 0f;
     private static volatile StateListener stateListener = null;
-    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private SharedPreferences sharedPreferences;
+    private SensorManager sensorManager;
+    private Sensor motionSensor;
+    private Sensor proximitySensor;
+    private boolean motionRegistered = false;
+    private boolean proximityRegistered = false;
+    private boolean usingLinearAcceleration = false;
+    private boolean usingWakeUpSensor = false;
+    private PowerManager.WakeLock wakeLock;
+
+    private CameraManager cameraManager;
+    private String cameraId;
+    private boolean isFlashOn = false;
+    private boolean turnedOnByService = false;
+
+    private Vibrator vibrator;
+    private boolean hapticEnabled = DEFAULT_HAPTIC;
+    private boolean pocketDetectionEnabled = DEFAULT_POCKET_DETECTION;
+    private volatile boolean isProximityNear = false;
+
+    private final float[] gravity = new float[3];
+    private boolean gravityInitialized = false;
+    private boolean peakArmed = true;
     private long lastUiSampleTime = 0L;
+    private long lastTriggerTime = 0L;
+    private long lastPeakTime = 0L;
+    private long firstPeakTime = 0L;
+    private int shakePeakCount = 0;
+    private float shakeThreshold = SHAKE_THRESHOLDS[DEFAULT_SENSITIVITY];
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener =
+            (prefs, key) -> {
+                if (SENSITIVITY_KEY.equals(key) || HAPTIC_KEY.equals(key) || POCKET_DETECTION_KEY.equals(key)) {
+                    applyPreferences(prefs, true);
+                }
+            };
+
+    private final SensorEventListener proximityListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent event) {
+            if (event == null || event.sensor == null || event.values == null || event.values.length == 0) {
+                return;
+            }
+            float maxRange = event.sensor.getMaximumRange();
+            boolean near = isProximityCovered(event.values[0], maxRange);
+            if (near != isProximityNear) {
+                isProximityNear = near;
+                Log.d(TAG, "Proximity changed: near=" + near
+                        + " (distance=" + event.values[0] + ", maxRange=" + maxRange + ")");
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+    };
+
+    private final CameraManager.TorchCallback torchCallback = new CameraManager.TorchCallback() {
+        @Override
+        public void onTorchModeChanged(@NonNull String id, boolean enabled) {
+            if (id.equals(cameraId)) {
+                isFlashOn = enabled;
+                if (!enabled) {
+                    turnedOnByService = false;
+                }
+            }
+        }
+
+        @Override
+        public void onTorchModeUnavailable(@NonNull String id) {
+            if (id.equals(cameraId)) {
+                isFlashOn = false;
+                turnedOnByService = false;
+            }
+        }
+    };
 
     public static float getThresholdForSensitivity(int sensitivity) {
         return getEffectiveThreshold(sensitivity, cachedSensorMaxRange);
@@ -91,7 +177,7 @@ public class ShakeService extends Service implements SensorEventListener {
     public static float getEffectiveThreshold(int sensitivity, float sensorMaxRange) {
         int clamped = Math.max(0, Math.min(MAX_SENSITIVITY, sensitivity));
         float raw = SHAKE_THRESHOLDS[clamped];
-        if (sensorMaxRange <= 0f) {
+        if (sensorMaxRange <= 0f || Float.isNaN(sensorMaxRange)) {
             return raw;
         }
         float maxUsable = sensorMaxRange * 0.90f;
@@ -105,58 +191,72 @@ public class ShakeService extends Service implements SensorEventListener {
         return minUsable + ratio * (maxUsable - minUsable);
     }
 
-    public static void setStateListener(StateListener listener) {
+    /**
+     * Returns true when a proximity sensor reading indicates an object covering the sensor.
+     */
+    public static boolean isProximityCovered(float distanceCm, float maxRangeCm) {
+        if (Float.isNaN(distanceCm) || distanceCm < 0f) {
+            return false;
+        }
+        if (maxRangeCm > 0f) {
+            return distanceCm < Math.min(maxRangeCm, 5.0f);
+        }
+        return distanceCm < 1.0f;
+    }
+
+    @Nullable
+    public static Sensor findProximitySensor(@Nullable SensorManager manager) {
+        if (manager == null) {
+            return null;
+        }
+        Sensor sensor = manager.getDefaultSensor(Sensor.TYPE_PROXIMITY, true);
+        if (sensor == null) {
+            sensor = manager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        }
+        return sensor;
+    }
+
+    public static float getMotionSensorMaxRange(@Nullable SensorManager manager) {
+        if (manager == null) {
+            return 0f;
+        }
+        Sensor sensor = selectMotionSensor(manager).sensor;
+        float maxRange = sensor != null ? sensor.getMaximumRange() : 0f;
+        if (maxRange > 0f) {
+            cachedSensorMaxRange = maxRange;
+        }
+        return maxRange;
+    }
+
+    private static MotionSensorChoice selectMotionSensor(@NonNull SensorManager manager) {
+        // Prefer wake-up sensors so screen-off shake detection does not require a wake lock.
+        Sensor sensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION, true);
+        if (sensor != null) {
+            return new MotionSensorChoice(sensor, true, true);
+        }
+        sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true);
+        if (sensor != null) {
+            return new MotionSensorChoice(sensor, false, true);
+        }
+        // Fall back to non-wakeup sensors with a partial wake lock for reliable screen-off triggers.
+        sensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+        if (sensor != null) {
+            return new MotionSensorChoice(sensor, true, false);
+        }
+        sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        return new MotionSensorChoice(sensor, false, false);
+    }
+
+    public static void setStateListener(@Nullable StateListener listener) {
         stateListener = listener;
     }
 
     private static void notifyStateChanged(boolean isRunning) {
         StateListener listener = stateListener;
         if (listener != null) {
-            mainHandler.post(() -> {
-                StateListener current = stateListener;
-                if (current != null) {
-                    current.onServiceStateChanged(isRunning);
-                }
-            });
+            listener.onServiceStateChanged(isRunning);
         }
     }
-
-    private SensorManager sensorManager;
-    private Sensor motionSensor;
-    private boolean usingLinearAcceleration = false;
-    private boolean usingWakeUpSensor = false;
-    private PowerManager.WakeLock wakeLock;
-
-    private CameraManager cameraManager;
-    private String cameraId;
-    private boolean isFlashOn = false;
-
-    private Vibrator vibrator;
-    private boolean hapticEnabled = DEFAULT_HAPTIC;
-
-    private final float[] gravity = new float[3];
-    private boolean gravityInitialized = false;
-    private long lastTriggerTime = 0L;
-    private long lastPeakTime = 0L;
-    private long firstPeakTime = 0L;
-    private int shakePeakCount = 0;
-    private float shakeThreshold = 24.0f;
-
-    private final CameraManager.TorchCallback torchCallback = new CameraManager.TorchCallback() {
-        @Override
-        public void onTorchModeChanged(@NonNull String id, boolean enabled) {
-            if (id.equals(cameraId)) {
-                isFlashOn = enabled;
-            }
-        }
-
-        @Override
-        public void onTorchModeUnavailable(@NonNull String id) {
-            if (id.equals(cameraId)) {
-                isFlashOn = false;
-            }
-        }
-    };
 
     public static boolean isRunning() {
         return running;
@@ -165,52 +265,25 @@ public class ShakeService extends Service implements SensorEventListener {
     @Override
     public void onCreate() {
         super.onCreate();
-        running = true;
-        notifyStateChanged(true);
+        sharedPreferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         setupCamera();
         setupVibrator();
-        setupSensor();
+        prepareSensors();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            sharedPreferences.edit().putBoolean(DETECTOR_ENABLED_KEY, false).apply();
             stopSelf();
             return START_NOT_STICKY;
         }
 
-        int sensitivity;
-        if (intent != null && intent.hasExtra(SENSITIVITY_KEY)) {
-            sensitivity = intent.getIntExtra(SENSITIVITY_KEY, DEFAULT_SENSITIVITY);
-        } else {
-            sensitivity = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                    .getInt(SENSITIVITY_KEY, DEFAULT_SENSITIVITY);
+        if (!startForegroundNotification()) {
+            stopSelf();
+            return START_NOT_STICKY;
         }
-
-        if (intent != null && intent.hasExtra(HAPTIC_KEY)) {
-            hapticEnabled = intent.getBooleanExtra(HAPTIC_KEY, DEFAULT_HAPTIC);
-        } else {
-            hapticEnabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                    .getBoolean(HAPTIC_KEY, DEFAULT_HAPTIC);
-        }
-
-        sensitivity = Math.max(0, Math.min(MAX_SENSITIVITY, sensitivity));
-        float rawThreshold = SHAKE_THRESHOLDS[sensitivity];
-        float sensorMaxRange = motionSensor != null ? motionSensor.getMaximumRange() : 0f;
-        cachedSensorMaxRange = sensorMaxRange;
-        shakeThreshold = getEffectiveThreshold(sensitivity, sensorMaxRange);
-        shakePeakCount = 0;
-        firstPeakTime = 0L;
-        lastPeakTime = 0L;
-        lastTriggerTime = 0L;
-        Log.d(TAG, "Sensitivity=" + (sensitivity + 1) + "/10 threshold=" + shakeThreshold
-                + " (raw=" + rawThreshold + ", sensorMax=" + sensorMaxRange
-                + ", linear=" + usingLinearAcceleration
-                + ", wakeUp=" + usingWakeUpSensor
-                + ", wakeLock=" + (wakeLock != null && wakeLock.isHeld())
-                + ", haptic=" + hapticEnabled + ")");
-
-        startForegroundNotification();
 
         if (cameraId == null || motionSensor == null) {
             Log.w(TAG, "Required hardware unavailable (cameraId=" + cameraId + ", sensor=" + motionSensor + ")");
@@ -218,12 +291,62 @@ public class ShakeService extends Service implements SensorEventListener {
             return START_NOT_STICKY;
         }
 
+        applyPreferences(sharedPreferences, false);
+
+        if (!motionRegistered && !registerMotionSensor()) {
+            Log.w(TAG, "Failed to register motion sensor");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        if (!running) {
+            sharedPreferences.registerOnSharedPreferenceChangeListener(prefsListener);
+            running = true;
+            notifyStateChanged(true);
+            ShakeTileService.requestTileUpdate(this);
+            Log.d(TAG, "Detector started (wakeUp=" + usingWakeUpSensor
+                    + ", wakeLock=" + (wakeLock != null && wakeLock.isHeld()) + ")");
+        }
+
         return START_STICKY;
+    }
+
+    private void applyPreferences(SharedPreferences prefs, boolean isLiveUpdate) {
+        int sensitivity = prefs.getInt(SENSITIVITY_KEY, DEFAULT_SENSITIVITY);
+        sensitivity = Math.max(0, Math.min(MAX_SENSITIVITY, sensitivity));
+        hapticEnabled = prefs.getBoolean(HAPTIC_KEY, DEFAULT_HAPTIC);
+        pocketDetectionEnabled = prefs.getBoolean(POCKET_DETECTION_KEY, DEFAULT_POCKET_DETECTION);
+
+        float rawThreshold = SHAKE_THRESHOLDS[sensitivity];
+        float sensorMaxRange = motionSensor != null ? motionSensor.getMaximumRange() : 0f;
+        if (sensorMaxRange > 0f) {
+            cachedSensorMaxRange = sensorMaxRange;
+        }
+        shakeThreshold = getEffectiveThreshold(sensitivity, sensorMaxRange);
+        if (!isLiveUpdate) {
+            resetPeakState();
+        }
+        updateProximitySensorRegistration();
+
+        Log.d(TAG, "Sensitivity=" + (sensitivity + 1) + "/10 threshold=" + shakeThreshold
+                + " (raw=" + rawThreshold + ", sensorMax=" + sensorMaxRange
+                + ", linear=" + usingLinearAcceleration
+                + ", wakeUp=" + usingWakeUpSensor
+                + ", haptic=" + hapticEnabled
+                + ", pocket=" + pocketDetectionEnabled
+                + ", hasProximity=" + (proximitySensor != null) + ")");
+    }
+
+    private void resetPeakState() {
+        shakePeakCount = 0;
+        firstPeakTime = 0L;
+        lastPeakTime = 0L;
+        peakArmed = true;
     }
 
     @Override
     public void onSensorChanged(SensorEvent event) {
-        if (event == null || event.sensor == null) {
+        if (event == null || event.sensor == null || event.values == null || event.values.length < 3) {
             return;
         }
 
@@ -255,16 +378,22 @@ public class ShakeService extends Service implements SensorEventListener {
 
         // Use monotonic sensor event timestamp so batched events retain accurate spacing
         long currentTime = event.timestamp / 1_000_000L;
+        if (currentTime < lastPeakTime || currentTime < lastTriggerTime || currentTime < lastUiSampleTime) {
+            resetPeakState();
+            lastTriggerTime = 0L;
+            lastUiSampleTime = 0L;
+        }
+
         StateListener listener = stateListener;
         if (listener != null && (currentTime - lastUiSampleTime) >= 40L) {
             lastUiSampleTime = currentTime;
-            final float sample = filtered;
-            mainHandler.post(() -> {
-                StateListener current = stateListener;
-                if (current != null) {
-                    current.onMotionSample(sample);
-                }
-            });
+            listener.onMotionSample(filtered);
+        }
+
+        // Suppress accidental OFF->ON triggers in pockets, while still allowing shaking the torch OFF.
+        if (pocketDetectionEnabled && isProximityNear && !isFlashOn) {
+            resetPeakState();
+            return;
         }
 
         if ((currentTime - lastTriggerTime) < COOLDOWN_MS) {
@@ -273,11 +402,15 @@ public class ShakeService extends Service implements SensorEventListener {
 
         // Reset partial shake window if too much time has elapsed
         if (shakePeakCount > 0 && (currentTime - firstPeakTime) > SHAKE_WINDOW_MS) {
-            shakePeakCount = 0;
-            firstPeakTime = 0L;
+            resetPeakState();
         }
 
-        if (filtered >= shakeThreshold && (currentTime - lastPeakTime) >= MIN_TIME_BETWEEN_PEAKS_MS) {
+        if (filtered < shakeThreshold * PEAK_RESET_RATIO) {
+            peakArmed = true;
+        }
+
+        if (peakArmed && filtered >= shakeThreshold && (currentTime - lastPeakTime) >= MIN_TIME_BETWEEN_PEAKS_MS) {
+            peakArmed = false;
             lastPeakTime = currentTime;
             if (shakePeakCount == 0) {
                 firstPeakTime = currentTime;
@@ -288,8 +421,7 @@ public class ShakeService extends Service implements SensorEventListener {
 
             if (shakePeakCount >= REQUIRED_SHAKE_PEAKS) {
                 lastTriggerTime = currentTime;
-                shakePeakCount = 0;
-                firstPeakTime = 0L;
+                resetPeakState();
                 toggleFlashlight();
             }
         }
@@ -297,13 +429,30 @@ public class ShakeService extends Service implements SensorEventListener {
 
     @Override
     public void onDestroy() {
+        boolean wasRunning = running;
         running = false;
-        notifyStateChanged(false);
-        turnOffFlashlight();
+        if (sharedPreferences != null) {
+            sharedPreferences.unregisterOnSharedPreferenceChangeListener(prefsListener);
+        }
+        if (wasRunning) {
+            notifyStateChanged(false);
+            ShakeTileService.requestTileUpdate(this);
+        }
+        if (turnedOnByService) {
+            turnOffFlashlight();
+        }
 
         if (sensorManager != null) {
-            sensorManager.unregisterListener(this);
+            if (motionRegistered) {
+                sensorManager.unregisterListener(this);
+                motionRegistered = false;
+            }
+            if (proximityRegistered) {
+                sensorManager.unregisterListener(proximityListener);
+                proximityRegistered = false;
+            }
         }
+        isProximityNear = false;
         releaseWakeLock();
         if (cameraManager != null) {
             cameraManager.unregisterTorchCallback(torchCallback);
@@ -312,49 +461,55 @@ public class ShakeService extends Service implements SensorEventListener {
         super.onDestroy();
     }
 
-    private void setupSensor() {
-        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+    private void prepareSensors() {
         if (sensorManager == null) {
             return;
         }
-
-        // Prefer wake-up sensors so screen-off shake detection does not require a wake lock.
-        motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION, true);
-        if (motionSensor != null) {
-            usingLinearAcceleration = true;
-            usingWakeUpSensor = true;
-        } else {
-            motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true);
-            if (motionSensor != null) {
-                usingLinearAcceleration = false;
-                usingWakeUpSensor = true;
-            }
-        }
-
-        // Fall back to non-wakeup sensors with a partial wake lock for reliable screen-off triggers.
-        if (motionSensor == null) {
-            usingWakeUpSensor = false;
-            motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
-            if (motionSensor != null) {
-                usingLinearAcceleration = true;
-            } else {
-                motionSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-                usingLinearAcceleration = false;
-            }
-        }
-
+        MotionSensorChoice choice = selectMotionSensor(sensorManager);
+        motionSensor = choice.sensor;
+        usingLinearAcceleration = choice.isLinearAcceleration;
+        usingWakeUpSensor = choice.isWakeUp;
         if (motionSensor != null) {
             cachedSensorMaxRange = motionSensor.getMaximumRange();
-            sensorManager.registerListener(this, motionSensor, SensorManager.SENSOR_DELAY_GAME);
-            if (!usingWakeUpSensor) {
-                acquireWakeLock();
-            }
         }
+        proximitySensor = findProximitySensor(sensorManager);
+    }
 
+    private boolean registerMotionSensor() {
+        if (sensorManager == null || motionSensor == null) {
+            return false;
+        }
         gravityInitialized = false;
         gravity[0] = 0f;
         gravity[1] = 0f;
         gravity[2] = 0f;
+
+        boolean registered = sensorManager.registerListener(this, motionSensor, SensorManager.SENSOR_DELAY_GAME);
+        motionRegistered = registered;
+        if (registered && !usingWakeUpSensor) {
+            acquireWakeLock();
+        }
+        return registered;
+    }
+
+    private void updateProximitySensorRegistration() {
+        if (sensorManager == null || proximitySensor == null) {
+            proximityRegistered = false;
+            isProximityNear = false;
+            return;
+        }
+        if (pocketDetectionEnabled && !proximityRegistered) {
+            isProximityNear = false;
+            proximityRegistered = sensorManager.registerListener(
+                    proximityListener,
+                    proximitySensor,
+                    SensorManager.SENSOR_DELAY_NORMAL
+            );
+        } else if (!pocketDetectionEnabled && proximityRegistered) {
+            sensorManager.unregisterListener(proximityListener);
+            proximityRegistered = false;
+            isProximityNear = false;
+        }
     }
 
     private void setupVibrator() {
@@ -368,6 +523,8 @@ public class ShakeService extends Service implements SensorEventListener {
         }
     }
 
+    // Only acquired as a fallback when no hardware wake-up motion sensor exists; released in onDestroy().
+    @SuppressLint("WakelockTimeout")
     private void acquireWakeLock() {
         PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (powerManager == null) {
@@ -399,7 +556,7 @@ public class ShakeService extends Service implements SensorEventListener {
 
         cameraId = findFlashCameraId();
         if (cameraId != null) {
-            cameraManager.registerTorchCallback(torchCallback, new Handler(Looper.getMainLooper()));
+            cameraManager.registerTorchCallback(torchCallback, null);
         }
     }
 
@@ -422,13 +579,13 @@ public class ShakeService extends Service implements SensorEventListener {
                 }
             }
             return fallbackId;
-        } catch (CameraAccessException | IllegalArgumentException e) {
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
             Log.e(TAG, "Failed to find camera with flash", e);
             return null;
         }
     }
 
-    private void startForegroundNotification() {
+    private boolean startForegroundNotification() {
         createNotificationChannel();
 
         Intent notificationIntent = new Intent(this, MainActivity.class);
@@ -459,10 +616,16 @@ public class ShakeService extends Service implements SensorEventListener {
                 .addAction(0, getString(R.string.notification_action_stop), stopPendingIntent)
                 .build();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            return true;
+        } catch (IllegalStateException | SecurityException e) {
+            Log.e(TAG, "Failed to start foreground service", e);
+            return false;
         }
     }
 
@@ -474,8 +637,9 @@ public class ShakeService extends Service implements SensorEventListener {
             boolean targetState = !isFlashOn;
             cameraManager.setTorchMode(cameraId, targetState);
             isFlashOn = targetState;
+            turnedOnByService = targetState;
             triggerHapticFeedback(targetState);
-        } catch (CameraAccessException | IllegalArgumentException e) {
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
             Log.e(TAG, "Failed to toggle flashlight", e);
         }
     }
@@ -485,22 +649,27 @@ public class ShakeService extends Service implements SensorEventListener {
             return;
         }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                VibrationEffect effect;
-                if (turnedOn) {
-                    effect = VibrationEffect.createOneShot(65L, VibrationEffect.DEFAULT_AMPLITUDE);
-                } else {
-                    long[] timings = {0L, 40L, 60L, 40L};
-                    effect = VibrationEffect.createWaveform(timings, -1);
-                }
-                vibrator.vibrate(effect);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                VibrationEffect effect = turnedOn
+                        ? VibrationEffect.createOneShot(HAPTIC_ON_MS, VibrationEffect.DEFAULT_AMPLITUDE)
+                        : VibrationEffect.createWaveform(HAPTIC_OFF_PATTERN, -1);
+                VibrationAttributes attrs = VibrationAttributes.createForUsage(
+                        VibrationAttributes.USAGE_HARDWARE_FEEDBACK
+                );
+                vibrator.vibrate(effect, attrs);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                VibrationEffect effect = turnedOn
+                        ? VibrationEffect.createOneShot(HAPTIC_ON_MS, VibrationEffect.DEFAULT_AMPLITUDE)
+                        : VibrationEffect.createWaveform(HAPTIC_OFF_PATTERN, -1);
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build();
+                vibrator.vibrate(effect, attrs);
+            } else if (turnedOn) {
+                vibrator.vibrate(HAPTIC_ON_MS);
             } else {
-                if (turnedOn) {
-                    vibrator.vibrate(65L);
-                } else {
-                    long[] timings = {0L, 40L, 60L, 40L};
-                    vibrator.vibrate(timings, -1);
-                }
+                vibrator.vibrate(HAPTIC_OFF_PATTERN, -1);
             }
         } catch (RuntimeException e) {
             Log.w(TAG, "Failed to trigger haptic feedback", e);
@@ -514,7 +683,8 @@ public class ShakeService extends Service implements SensorEventListener {
         try {
             cameraManager.setTorchMode(cameraId, false);
             isFlashOn = false;
-        } catch (CameraAccessException | IllegalArgumentException e) {
+            turnedOnByService = false;
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
             Log.e(TAG, "Failed to turn off flashlight", e);
         }
     }
@@ -540,4 +710,16 @@ public class ShakeService extends Service implements SensorEventListener {
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+
+    private static final class MotionSensorChoice {
+        final Sensor sensor;
+        final boolean isLinearAcceleration;
+        final boolean isWakeUp;
+
+        MotionSensorChoice(Sensor sensor, boolean isLinearAcceleration, boolean isWakeUp) {
+            this.sensor = sensor;
+            this.isLinearAcceleration = isLinearAcceleration;
+            this.isWakeUp = isWakeUp;
+        }
+    }
 }

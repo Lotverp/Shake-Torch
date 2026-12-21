@@ -1,0 +1,9 @@
+<resources>
+    <string name="update_channel_name">App Updates</string>
+    <string name="update_dialog_title">Update Available</string>
+    <string name="update_dialog_message">Shake Torch v%1$s is now available (you are on v%2$s).\n\nWould you like to download it?</string>
+    <string name="update_dialog_download">Download</string>
+    <string name="update_dialog_later">Later</string>
+    <string name="update_notification_title">Shake Torch Update Available</string>
+    <string name="update_notification_text">Version v%1$s is out. Tap to download.</string>
+</resources>

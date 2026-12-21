@@ -12,6 +12,7 @@ import android.view.animation.DecelerateInterpolator;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
 /**
  * Precision radial graduation ring drawn behind the central power button.
@@ -147,9 +148,9 @@ public class TorchDialView extends View {
             float cos = (float) Math.cos(angleRad);
             float sin = (float) Math.sin(angleRad);
 
-            boolean inArc = i <= activeTickCount;
+            boolean inArc = i < activeTickCount;
             if (inArc) {
-                tickPaint.setColor(blendColors(colorInactiveArc, colorActiveTick, activeBlend));
+                tickPaint.setColor(ColorUtils.blendARGB(colorInactiveArc, colorActiveTick, activeBlend));
                 tickPaint.setAlpha(Math.round(145 + (100 * activeBlend)));
             } else {
                 tickPaint.setColor(major ? colorActiveTick : colorInactiveTick);
@@ -170,17 +171,8 @@ public class TorchDialView extends View {
         arcBounds.set(cx - arcRadius, cy - arcRadius, cx + arcRadius, cy + arcRadius);
         canvas.drawOval(arcBounds, trackArcPaint);
 
-        activeArcPaint.setColor(blendColors(colorInactiveArc, colorAccent, activeBlend));
+        activeArcPaint.setColor(ColorUtils.blendARGB(colorInactiveArc, colorAccent, activeBlend));
         activeArcPaint.setAlpha(Math.round(150 + (105 * activeBlend)));
         canvas.drawArc(arcBounds, -90f, 360f * currentFraction, false, activeArcPaint);
-    }
-
-    private int blendColors(int from, int to, float ratio) {
-        float inverse = 1f - ratio;
-        int a = Math.round(((from >> 24) & 0xFF) * inverse + ((to >> 24) & 0xFF) * ratio);
-        int r = Math.round(((from >> 16) & 0xFF) * inverse + ((to >> 16) & 0xFF) * ratio);
-        int g = Math.round(((from >> 8) & 0xFF) * inverse + ((to >> 8) & 0xFF) * ratio);
-        int b = Math.round((from & 0xFF) * inverse + (to & 0xFF) * ratio);
-        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 }

@@ -4,7 +4,6 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_primary"
     android:fillViewport="true"
     android:fitsSystemWindows="true"
     tools:context=".MainActivity">
@@ -13,7 +12,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="24dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
         android:paddingTop="20dp"
         android:paddingBottom="20dp">
 
@@ -95,7 +95,8 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:lineSpacingExtra="2dp"
-            android:paddingHorizontal="16dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="@string/status_subtitle_disabled"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
@@ -112,7 +113,8 @@
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
             android:orientation="vertical"
-            android:paddingHorizontal="20dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
             android:paddingTop="18dp"
             android:paddingBottom="18dp">
 
@@ -158,6 +160,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
+                android:contentDescription="@string/sensitivity_title"
+                android:saveEnabled="false"
                 android:stepSize="1.0"
                 android:value="5.0"
                 android:valueFrom="1.0"
@@ -223,7 +227,7 @@
                     android:letterSpacing="0.1"
                     android:text="@string/meter_label"
                     android:textColor="@color/text_tertiary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/thresholdLabelText"
@@ -233,7 +237,7 @@
                     android:fontFeatureSettings="tnum"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp"
-                    tools:text="Trigger 28 m/s²" />
+                    tools:text="Trigger 24.0 m/s²" />
             </LinearLayout>
 
             <io.github.lotverp.shaketorch.ImpulseMeterView
@@ -288,6 +292,115 @@
                     android:contentDescription="@string/haptic_title"
                     android:minWidth="48dp"
                     android:minHeight="48dp"
+                    android:saveEnabled="false"
+                    app:thumbTint="@color/switch_thumb_tint"
+                    app:trackTint="@color/switch_track_tint"
+                    app:useMaterialThemeColors="false" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/pocketDivider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="@color/border_subtle" />
+
+            <!-- Pocket Detection Option -->
+            <LinearLayout
+                android:id="@+id/pocketOptionRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/pocket_title"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/pocket_subtitle"
+                        android:textColor="@color/text_tertiary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/pocketSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:contentDescription="@string/pocket_title"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
+                    android:saveEnabled="false"
+                    app:thumbTint="@color/switch_thumb_tint"
+                    app:trackTint="@color/switch_track_tint"
+                    app:useMaterialThemeColors="false" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/bootDivider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="@color/border_subtle" />
+
+            <!-- Start on Boot Option -->
+            <LinearLayout
+                android:id="@+id/bootOptionRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/boot_title"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/boot_subtitle"
+                        android:textColor="@color/text_tertiary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/bootSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="false"
+                    android:contentDescription="@string/boot_title"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
+                    android:saveEnabled="false"
                     app:thumbTint="@color/switch_thumb_tint"
                     app:trackTint="@color/switch_track_tint"
                     app:useMaterialThemeColors="false" />

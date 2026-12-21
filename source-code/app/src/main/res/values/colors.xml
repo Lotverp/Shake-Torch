@@ -2,13 +2,12 @@
 <resources>
     <color name="bg_primary">#FF0B0C0E</color>
     <color name="bg_surface">#FF14161A</color>
-    <color name="bg_surface_elevated">#FF1C1F25</color>
     <color name="border_subtle">#FF23262E</color>
     <color name="border_active">#66F5A623</color>
 
     <color name="text_primary">#FFF2F4F7</color>
     <color name="text_secondary">#FF969CA8</color>
-    <color name="text_tertiary">#FF636975</color>
+    <color name="text_tertiary">#FF858C99</color>
 
     <color name="accent_amber">#FFF5A623</color>
     <color name="accent_amber_dim">#1FF5A623</color>
@@ -18,8 +17,6 @@
     <color name="dial_tick_active">#FFE2B35B</color>
     <color name="meter_track">#FF1F2229</color>
 
-    <color name="inactive_ring">#FF2A2E37</color>
-    <color name="inactive_dot">#FF505662</color>
     <color name="ripple_light">#20FFFFFF</color>
     <color name="ic_launcher_bg">#FF000000</color>
 </resources>

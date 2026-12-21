@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.hardware.SensorManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,7 +17,6 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.dynamicanimation.animation.DynamicAnimation;
@@ -49,6 +49,8 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
     private Slider sensitivitySlider;
     private ImpulseMeterView impulseMeterView;
     private SwitchMaterial hapticSwitch;
+    private SwitchMaterial pocketSwitch;
+    private SwitchMaterial bootSwitch;
 
     private SpringAnimation scaleXSpring;
     private SpringAnimation scaleYSpring;
@@ -57,7 +59,6 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
     private boolean isServiceActive = false;
     private boolean pendingStart = false;
     private int currentSensitivity = ShakeService.DEFAULT_SENSITIVITY;
-    private boolean hapticEnabled = ShakeService.DEFAULT_HAPTIC;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -77,7 +78,9 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         setupViews();
         setupSprings();
         setupListeners();
-        UpdateChecker.checkForUpdates(this);
+        if (savedInstanceState == null) {
+            UpdateChecker.checkForUpdates(this);
+        }
     }
 
     @Override
@@ -102,9 +105,7 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
 
     @Override
     public void onServiceStateChanged(boolean isRunning) {
-        if (isRunning) {
-            pendingStart = false;
-        }
+        pendingStart = false;
         updateUI(isRunning);
         updateSensitivityUI(currentSensitivity, false);
     }
@@ -130,6 +131,13 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         sensitivitySlider = findViewById(R.id.sensitivitySlider);
         impulseMeterView = findViewById(R.id.impulseMeterView);
         hapticSwitch = findViewById(R.id.hapticSwitch);
+        pocketSwitch = findViewById(R.id.pocketSwitch);
+        bootSwitch = findViewById(R.id.bootSwitch);
+        View pocketDivider = findViewById(R.id.pocketDivider);
+        View pocketOptionRow = findViewById(R.id.pocketOptionRow);
+
+        SensorManager sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+        ShakeService.getMotionSensorMaxRange(sensorManager);
 
         int savedSensitivity = sharedPreferences.getInt(
                 ShakeService.SENSITIVITY_KEY,
@@ -139,11 +147,25 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
         sensitivitySlider.setValue(currentSensitivity + 1f);
         updateSensitivityUI(currentSensitivity, false);
 
-        hapticEnabled = sharedPreferences.getBoolean(
+        hapticSwitch.setChecked(sharedPreferences.getBoolean(
                 ShakeService.HAPTIC_KEY,
                 ShakeService.DEFAULT_HAPTIC
-        );
-        hapticSwitch.setChecked(hapticEnabled);
+        ));
+
+        if (ShakeService.findProximitySensor(sensorManager) != null) {
+            pocketSwitch.setChecked(sharedPreferences.getBoolean(
+                    ShakeService.POCKET_DETECTION_KEY,
+                    ShakeService.DEFAULT_POCKET_DETECTION
+            ));
+        } else {
+            pocketDivider.setVisibility(View.GONE);
+            pocketOptionRow.setVisibility(View.GONE);
+        }
+
+        bootSwitch.setChecked(sharedPreferences.getBoolean(
+                ShakeService.START_ON_BOOT_KEY,
+                ShakeService.DEFAULT_START_ON_BOOT
+        ));
     }
 
     private void setupSprings() {
@@ -179,43 +201,31 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
                 currentSensitivity = sensitivity;
                 if (fromUser) {
                     slider.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    sharedPreferences.edit()
+                            .putInt(ShakeService.SENSITIVITY_KEY, sensitivity)
+                            .apply();
                 }
                 updateSensitivityUI(sensitivity, true);
             }
         });
 
-        sensitivitySlider.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
-            @Override
-            public void onStartTrackingTouch(@NonNull Slider slider) {}
+        bindPreferenceSwitch(hapticSwitch, ShakeService.HAPTIC_KEY);
+        bindPreferenceSwitch(pocketSwitch, ShakeService.POCKET_DETECTION_KEY);
+        bindPreferenceSwitch(bootSwitch, ShakeService.START_ON_BOOT_KEY);
 
-            @Override
-            public void onStopTrackingTouch(@NonNull Slider slider) {
-                int sensitivity = Math.round(slider.getValue()) - 1;
-                currentSensitivity = sensitivity;
-                sharedPreferences.edit()
-                        .putInt(ShakeService.SENSITIVITY_KEY, sensitivity)
-                        .apply();
-                if (ShakeService.isRunning()) {
-                    startShakeService();
-                }
-            }
-        });
+        findViewById(R.id.githubButton).setOnClickListener(v -> openUrl(GITHUB_URL));
+        findViewById(R.id.donateButton).setOnClickListener(v -> openUrl(DONATE_URL));
+    }
 
-        hapticSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            hapticEnabled = isChecked;
+    private void bindPreferenceSwitch(SwitchMaterial toggle, String prefKey) {
+        toggle.setOnCheckedChangeListener((buttonView, isChecked) -> {
             sharedPreferences.edit()
-                    .putBoolean(ShakeService.HAPTIC_KEY, isChecked)
+                    .putBoolean(prefKey, isChecked)
                     .apply();
             if (isChecked) {
                 buttonView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             }
-            if (ShakeService.isRunning()) {
-                startShakeService();
-            }
         });
-
-        findViewById(R.id.githubButton).setOnClickListener(v -> openUrl(GITHUB_URL));
-        findViewById(R.id.donateButton).setOnClickListener(v -> openUrl(DONATE_URL));
     }
 
     private void triggerSpringPulse() {
@@ -279,15 +289,22 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
 
     private void startShakeService() {
         pendingStart = true;
+        sharedPreferences.edit().putBoolean(ShakeService.DETECTOR_ENABLED_KEY, true).apply();
         Intent serviceIntent = new Intent(this, ShakeService.class);
-        serviceIntent.putExtra(ShakeService.SENSITIVITY_KEY, currentSensitivity);
-        serviceIntent.putExtra(ShakeService.HAPTIC_KEY, hapticEnabled);
-        ContextCompat.startForegroundService(this, serviceIntent);
-        updateUI(true);
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent);
+            updateUI(true);
+        } catch (IllegalStateException | SecurityException e) {
+            pendingStart = false;
+            sharedPreferences.edit().putBoolean(ShakeService.DETECTOR_ENABLED_KEY, false).apply();
+            updateUI(false);
+            Toast.makeText(this, R.string.toast_service_start_failed, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void stopShakeService() {
         pendingStart = false;
+        sharedPreferences.edit().putBoolean(ShakeService.DETECTOR_ENABLED_KEY, false).apply();
         Intent serviceIntent = new Intent(this, ShakeService.class);
         stopService(serviceIntent);
         updateUI(false);
@@ -307,6 +324,9 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
             statusTitleText.setText(R.string.status_active);
             statusSubtitleText.setText(R.string.status_subtitle_active);
             sensitivityValueText.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                powerButtonContainer.setStateDescription(getString(R.string.status_active));
+            }
         } else {
             powerButtonCore.setBackgroundResource(R.drawable.bg_power_core_inactive);
             powerIcon.setImageResource(R.drawable.ic_power_torch);
@@ -315,6 +335,9 @@ public class MainActivity extends AppCompatActivity implements ShakeService.Stat
             statusTitleText.setText(R.string.status_disabled);
             statusSubtitleText.setText(R.string.status_subtitle_disabled);
             sensitivityValueText.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                powerButtonContainer.setStateDescription(getString(R.string.status_disabled));
+            }
         }
     }
 }

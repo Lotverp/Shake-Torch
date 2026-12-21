@@ -3,9 +3,13 @@ Shake Torch is a lightweight, open-source Android utility that toggles your devi
 Features:
 - Works in the background via a silent foreground service with a persistent Stop button in the notification
 - No CAMERA permission required (controls the LED flash directly via CameraManager.setTorchMode())
-- Two-peak shake confirmation to prevent accidental activations in pockets or while walking
-- 10 discrete sensitivity levels, automatically clamped to your device's sensor range
+- Two-peak shake confirmation with hysteresis to prevent accidental activations while walking
+- Pocket detection using the proximity sensor (enabled by default when available) to ignore OFF→ON triggers while covered, while still allowing you to shake the torch OFF
+- Quick Settings tile to toggle shake detection without opening the app
+- Optional Start on boot toggle (off by default) to resume detection after reboot if it was left on
+- Toggleable haptic feedback (single pulse ON, double short pulse OFF)
+- 10 discrete sensitivity levels, proportionally rescaled on narrower-range accelerometers (±2g / ±4g)
 - Live impulse meter to help dial in the exact trigger threshold
 - Synchronized with Quick Settings and camera apps via CameraManager.TorchCallback
-- Minimal dark interface in English
-- Optional GitHub Releases update checker (no ads, no tracking, no analytics)
+- Minimal dark interface in English, no ads, no tracking, no analytics
+- F-Droid builds contain no INTERNET permission and no external update checker
