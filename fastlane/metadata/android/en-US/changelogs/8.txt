@@ -1,0 +1,5 @@
+- Added pocket detection (proximity sensor blocks accidental toggles in pockets/bags)
+- Added Quick Settings tile to toggle shake detection from the notification shade
+- Added optional start-on-boot toggle to resume shake detection automatically
+- Split builds into github (with 24h-throttled update checker) and fdroid (no INTERNET permission) flavors
+- Refreshed UI layout, monochrome launcher icon, and unit tests
